@@ -63,6 +63,7 @@ fi
 
 $A shell am start-foreground-service -n $S --es cmd config --es tokenurl "$WORKER_URL" \
     --es maxmin "${TECHO_MIN:-3}" --es max_timbre_s 20 --es modo "${MODO:-servicios}" >/dev/null
+$A shell pm grant $P android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
 $A shell appops set $P MANAGE_ONGOING_CALLS allow
 $A shell svc power stayon usb
 echo "✓ Worker, techo (${TECHO_MIN:-3} min) y modo (${MODO:-servicios}) guardados; permiso de llamadas concedido."

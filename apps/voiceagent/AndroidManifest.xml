@@ -25,6 +25,9 @@
     <!-- Aviso de la llamada y servicio en primer plano de tipo micrófono.
          NO usamos FOREGROUND_SERVICE_PHONE_CALL: su política exige ser marcador
          predeterminado o declarar MANAGE_OWN_CALLS (apps VoIP). Ver README, decisión 5. -->
+    <!-- Encender la Depuración inalámbrica tras reiniciar (requiere pm grant por adb, una vez; sin él no hace nada). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -92,5 +95,10 @@
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
+        <receiver android:name=".ArranqueReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

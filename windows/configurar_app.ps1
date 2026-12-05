@@ -52,6 +52,7 @@ if ("$($cfg['PERFIL_AUDIO'])" -ne '') {
 $techo = if ($cfg['TECHO_MIN']) { $cfg['TECHO_MIN'] } else { '3' }
 $modo = if ($cfg['MODO']) { $cfg['MODO'] } else { 'servicios' }
 Servicio @('--es', 'cmd', 'config', '--es', 'tokenurl', $worker, '--es', 'maxmin', $techo, '--es', 'max_timbre_s', '20', '--es', 'modo', $modo)
+Adb -s $d shell pm grant $P android.permission.WRITE_SECURE_SETTINGS 2>&1 | Out-Null
 Adb -s $d shell appops set $P MANAGE_ONGOING_CALLS allow | Out-Null
 Adb -s $d shell svc power stayon usb | Out-Null
 Write-Host "✓ Worker, techo ($techo min) y modo ($modo) guardados; permiso de llamadas concedido."

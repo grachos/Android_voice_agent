@@ -3050,6 +3050,7 @@ public class LlamadaService extends Service {
     /** Antes de cada llamada de campaña: el ayudante tiene que estar corriendo (se arranca si no); si no se puede, no se llama ni se pide token. */
     private boolean prepararAyudanteCampana() {
         if (ayudanteVivo()) return true;
+        Depuracion.encender(this);
         Bitacora.log("Campaña: el ayudante no está corriendo; lo arranco antes de llamar.");
         return arrancarAyudanteLocal(false);
     }
