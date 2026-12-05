@@ -88,8 +88,10 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - App: `ConexionAyudante`, `FuenteAyudante` y `SumideroAyudante` (paquete `audio`), activadas con `--es ayudante 1`.
   La subida es de 24 kHz mono y la bajada de 16 kHz mono, igual que las otras rutas.
 - Medido en el A07 con la sonda: se inyectó un tono y se oyó en el otro teléfono, y la bajada capturó voz real.
-  **El ayudante y su integración con la app todavía no se han probado en un celular**: solo contra un ayudante falso en la
-  computadora (8 pruebas en `PruebaMac`) y compilando el APK.
+  **Probado de punta a punta en el A07** (llamada real a otro teléfono, sin root, con `--es ayudante 1 --es saludar 1`):
+  Aria saludó y se identificó como IA, la persona del otro lado le respondió, Gemini transcribió lo que dijo
+  («Sí, te escucho bien») y Aria colgó tras despedirse. La latencia de respuesta fue de ~1.3–1.7 s en esa llamada. Falta medir la
+  calidad del audio con oído crítico y probar sin cable USB. Además hay 8 pruebas contra un ayudante falso en `PruebaMac`.
 
 ## Pruebas
 
