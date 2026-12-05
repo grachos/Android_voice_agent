@@ -27,3 +27,8 @@ Diferencias con macOS/Linux:
 - **`prueba_0r.sh`** (la prueba con llamada) y el resto de `herramientas\llamadas\*.sh` siguen siendo bash: córrelos con
   **Git Bash** o **WSL** (con WSL, usa el `adb.exe` de Windows o `adb` dentro de WSL con el servidor compartido).
 - Los `.sh` deben quedar con saltos de línea LF; el `.gitattributes` del repo ya lo fuerza.
+
+## Atajos `.bat` (doble clic) para el celular por Wi-Fi
+- `windows\1_conectar_celular.bat`: después de **reiniciar el celular**. Pide la IP y el puerto de «Depuración inalámbrica» (y, si hace falta vincular, el puerto y el código de vinculación), deja fijo el puerto 5555 y quita la conexión temporal.
+- `windows\2_instalar_apk.bat`: instala (o actualiza) el APK por Wi-Fi y vuelve a dar el permiso especial. Acepta el APK arrastrado sobre el archivo.
+- `windows\3_iniciar_ayudante.bat`: arranca el ayudante de audio a mano (la app normalmente lo hace sola).

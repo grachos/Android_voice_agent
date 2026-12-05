@@ -212,6 +212,13 @@ public class LlamadaService extends Service {
 
     // Sesión abierta ANTES de marcar (espec §11.1) y conversación desde la activa.
     private String tareaLlamada = "";               // «tarea» de esta llamada (la manda el Worker a Gemini); vale solo esta orden
+    /** Avance de la campaña para la pantalla (mismo proceso): la Activity lo lee cada segundo. */
+    static final class Progreso {
+        static volatile boolean activa, detenida;
+        static volatile int total, actual, contestadas, sinRespuesta, fallos;
+        static volatile String ahora = "", archivo = "";
+    }
+
     private volatile boolean campanaActiva;         // hay una campaña de llamadas en marcha: terminar() no cierra el servicio entre llamadas
     private volatile boolean campanaParar;          // el dueño pidió parar la campaña (o colgó)
     private volatile boolean intentoCerrado;        // la llamada que lanzó la campaña ya terminó (contestada o no)
@@ -2921,6 +2928,8 @@ public class LlamadaService extends Service {
     private void correrCampana(List<Campana.Item> cola, boolean wa, int pausaS, Intent cfg) {
         File res = new File(getExternalFilesDir(null), "campana_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv");
         int contestadas = 0, hechas = 0, fallosSeguidos = 0;
+        Progreso.total = cola.size(); Progreso.actual = 0; Progreso.contestadas = 0; Progreso.sinRespuesta = 0; Progreso.fallos = 0;
+        Progreso.detenida = false; Progreso.ahora = "Empezando…"; Progreso.archivo = res.getName(); Progreso.activa = true;
         Bitacora.log("Campaña: " + cola.size() + " llamadas (" + (wa ? "WhatsApp" : "teléfono") + "), pausa de " + pausaS + " s. Resultados en " + res.getName() + ".");
         try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(res), java.nio.charset.StandardCharsets.UTF_8)) {
             w.write("numero,etiqueta,resultado,hora,segundos\n");
@@ -2928,18 +2937,23 @@ public class LlamadaService extends Service {
                 Campana.Item it = cola.get(k);
                 actualizarNotificacion("Campaña de Aria", "Llamada " + (k + 1) + " de " + cola.size());
                 Bitacora.log("Campaña: llamada " + (k + 1) + "/" + cola.size() + " a " + it.numero.substring(0, Math.min(4, it.numero.length())) + "… (" + it.etiqueta + ").");
+                Progreso.actual = k + 1;
+                Progreso.ahora = "Llamando a " + it.numero.substring(0, Math.min(4, it.numero.length())) + "… (" + it.etiqueta + ")";
                 long t0 = System.currentTimeMillis();
                 String r;
                 try { r = intentarLlamada(it, wa, cfg); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
                 long seg = (System.currentTimeMillis() - t0) / 1000;
                 hechas++;
-                if ("contestada".equals(r)) contestadas++;
+                if ("contestada".equals(r)) { contestadas++; Progreso.contestadas = contestadas; }
+                else if ("no_contesto".equals(r) || "cancelado".equals(r)) Progreso.sinRespuesta++;
+                else Progreso.fallos++;
                 w.write(Campana.filaResultado(it, r, new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()), seg) + "\n");
                 w.flush();
                 Bitacora.log("Campaña: resultado «" + r + "» (" + seg + " s).");
                 if (errorDeConexion) { Bitacora.log("Campaña: detenida porque no hay ADB local (" + AdbLocal.AYUDA_TCPIP + ")."); break; }
                 fallosSeguidos = "fallo".equals(r) ? fallosSeguidos + 1 : 0;
                 if (fallosSeguidos >= 3) { Bitacora.log("Campaña: detenida por 3 fallos técnicos seguidos (no cuentan los que no contestaron)."); break; }
+                if (k < cola.size() - 1 && !campanaParar) Progreso.ahora = "Pausa de " + pausaS + " s antes de la siguiente…";
                 try {
                     for (int s = 0; s < pausaS && k < cola.size() - 1 && !campanaParar; s++) Thread.sleep(1000);
                 } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
@@ -2949,6 +2963,9 @@ public class LlamadaService extends Service {
         } finally {
             Bitacora.log("Campaña terminada: " + hechas + " de " + cola.size() + " llamadas hechas, " + contestadas + " contestadas" + (campanaParar ? " (detenida)" : "") + ".");
             campanaActiva = false;
+            Progreso.detenida = campanaParar || hechas < cola.size();
+            Progreso.ahora = Progreso.detenida ? "Detenida" : "Terminada";
+            Progreso.activa = false;
             enAccion(() -> {
                 if (!enCurso && !marcandoWa) {
                     paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));

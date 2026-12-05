@@ -26,6 +26,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -79,7 +80,12 @@ public class MainActivity extends Activity {
     // Campaña: Excel/CSV + prompt por llamada.
     private static final int PEDIR_ARCHIVO = 41;
     private EditText promptCampana, paisCampana, pausaCampana;
-    private TextView resumenCampana;
+    private TextView resumenCampana, resumenProgreso;
+    private ProgressBar barraProgreso;
+    private CheckBox chkWhatsappC;
+    private final Runnable pintarProgresoTic = new Runnable() {
+        @Override public void run() { pintarProgreso(); ui.postDelayed(this, 1000); }
+    };
     private Campana.Tabla tablaCampana;
     private String archivoCampana = "";
 
@@ -265,22 +271,47 @@ public class MainActivity extends Activity {
         btnConfirmar.setVisibility(View.GONE);
 
         // --- Campaña ---
-        LinearLayout tc = tarjeta(pCampana, "Campaña: Excel o CSV + qué hará Aria en cada llamada");
-        texto(tc, "Carga un Excel (.xlsx) o CSV con una columna de teléfonos y las que quieras. En el prompt escribe {{columna}} para meter el dato de cada fila (ej. {{nombre}}). Aria llama una por una, solo a números que aceptaron recibir la llamada. Usa la casilla de WhatsApp de arriba para llamar por WhatsApp.", 12, SUAVE);
-        promptCampana = campo(tc, "Prompt de cada llamada (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
+        LinearLayout tp = tarjeta(pCampana, "Avance de la campaña");
+        resumenProgreso = texto(tp, "Sin campaña en marcha.", 13, TEXTO);
+        barraProgreso = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barraProgreso.setProgressTintList(ColorStateList.valueOf(ACENTO));
+        tp.addView(barraProgreso, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)));
+        boton(tp, "Detener campaña", COLGAR, v -> {
+            cancelarConfirmacion(null);
+            enviar("campana_parar");
+        });
+
+        LinearLayout tc = tarjeta(pCampana, "Preparar campaña (4 pasos)");
+        texto(tc, "Aria llama una por una, solo a números que aceptaron recibir la llamada.", 12, SUAVE);
+        texto(tc, "1. ¿Por dónde llamar?", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        chkWhatsappC = new CheckBox(this);
+        chkWhatsappC.setText("Por WhatsApp (sin marcar = llamada telefónica normal)");
+        chkWhatsappC.setTextColor(TEXTO);
+        chkWhatsappC.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkWhatsappC.setChecked(chkWhatsapp.isChecked());
+        chkWhatsappC.setSaveEnabled(false);
+        chkWhatsappC.setOnCheckedChangeListener((b, encendido) -> chkWhatsapp.setChecked(encendido));
+        chkWhatsapp.setOnCheckedChangeListener((b, encendido) -> {
+            prefsUi.edit().putBoolean("ui_whatsapp_default", encendido).apply();
+            chkWhatsappC.setChecked(encendido);
+            cancelarConfirmacion("Cambiaste «Llamada de WhatsApp»: la confirmación se cancela; no marqué. Vuelve a empezar.");
+        });
+        tc.addView(chkWhatsappC);
+        texto(tc, "2. ¿Qué hará Aria en cada llamada?", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        texto(tc, "Escribe {{columna}} para meter el dato de cada fila (ej. «Saluda a {{nombre}} y recuérdale su cita de {{fecha}}»).", 12, SUAVE);
+        promptCampana = campo(tc, "Prompt (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
                 prefsUi.getString("ui_campana_prompt", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         promptCampana.setMinLines(4);
         promptCampana.setGravity(Gravity.TOP);
         LinearLayout filaC = filaHorizontal(tc);
-        paisCampana = campoEnFila(filaC, "Código de país (para números de 10 dígitos)", prefsUi.getString("ui_campana_pais", "57"), InputType.TYPE_CLASS_NUMBER, 1);
+        paisCampana = campoEnFila(filaC, "Código de país", prefsUi.getString("ui_campana_pais", "57"), InputType.TYPE_CLASS_NUMBER, 1);
         pausaCampana = campoEnFila(filaC, "Pausa entre llamadas (s)", prefsUi.getString("ui_campana_pausa", "30"), InputType.TYPE_CLASS_NUMBER, 1);
-        boton(tc, "Cargar Excel o CSV", TARJETA_BOTON, v -> elegirArchivoCampana());
-        resumenCampana = texto(tc, "Sin archivo cargado.", 12, TEXTO);
-        boton(tc, "Empezar campaña", ACENTO, v -> pedirCampana());
-        boton(tc, "Detener campaña", COLGAR, v -> {
-            cancelarConfirmacion(null);
-            enviar("campana_parar");
-        });
+        texto(tc, "3. Elige tu archivo", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        texto(tc, "Un Excel (.xlsx) o CSV con una fila de títulos (ej. nombre, telefono) y una fila por persona. Se abre el selector de archivos del celular: busca el archivo en Descargas o Drive.", 12, SUAVE);
+        boton(tc, "Elegir archivo Excel o CSV", ACENTO, v -> { guardarAjustesCampana(); elegirArchivoCampana(); });
+        resumenCampana = texto(tc, "Aún no hay archivo.", 12, TEXTO);
+        texto(tc, "4. Empieza", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        boton(tc, "Empezar campaña", OK, v -> pedirCampana());
 
         // --- Token ---
         LinearLayout tt = tarjeta(pAjustes, "Token de Aria (la llave nunca va al cel)");
@@ -363,6 +394,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Bitacora.escuchar(this::pintarBitacora);
+        ui.removeCallbacks(pintarProgresoTic);
+        ui.post(pintarProgresoTic);
         pintarBitacora();
         mostrarPermisos();
     }
@@ -371,6 +404,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         cancelarConfirmacion("La pantalla se ocultó: la confirmación se cancela; no marqué.");
         Bitacora.dejarDeEscuchar();
+        ui.removeCallbacks(pintarProgresoTic);
         super.onPause();
     }
 
@@ -478,6 +512,20 @@ public class MainActivity extends Activity {
     private final ScrollView[] scrolls = new ScrollView[4];
     private final ImageView[] tabIconos = new ImageView[4];
     private final TextView[] tabTextos = new TextView[4];
+
+    private void pintarProgreso() {
+        if (resumenProgreso == null) return;
+        int t = LlamadaService.Progreso.total;
+        if (t == 0) { resumenProgreso.setText("Sin campaña en marcha. Prepárala abajo."); barraProgreso.setVisibility(View.GONE); return; }
+        barraProgreso.setVisibility(View.VISIBLE);
+        barraProgreso.setMax(t);
+        int hechas = LlamadaService.Progreso.activa ? Math.max(0, LlamadaService.Progreso.actual - 1) : LlamadaService.Progreso.contestadas + LlamadaService.Progreso.sinRespuesta + LlamadaService.Progreso.fallos;
+        barraProgreso.setProgress(hechas);
+        resumenProgreso.setText((LlamadaService.Progreso.activa ? "En marcha: llamada " + LlamadaService.Progreso.actual + " de " + t : "Última campaña: " + LlamadaService.Progreso.ahora)
+                + "\n✔ " + LlamadaService.Progreso.contestadas + " contestadas   ✖ " + LlamadaService.Progreso.sinRespuesta + " sin respuesta   ⚠ " + LlamadaService.Progreso.fallos + " fallos"
+                + (LlamadaService.Progreso.activa ? "\n" + LlamadaService.Progreso.ahora : "")
+                + "\nResultados: " + LlamadaService.Progreso.archivo);
+    }
 
     private void mostrarPagina(int k) {
         for (int i = 0; i < 4; i++) {
