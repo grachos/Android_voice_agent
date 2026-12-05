@@ -470,7 +470,83 @@ public class PruebaMac {
         comprueba(Ajustes.normalizarModo("PERSONA").equals("persona") && Ajustes.normalizarModo("") == null && Ajustes.modoOPorDefecto(null).equals("servicios"),
                 "modos: persona, servicios y flexible; lo demás → servicios");
         pruebaPerfilAudio(c);
+        pruebaAyudante();
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
+    }
+
+    /** Conexión con el ayudante sin root, contra un ayudante FALSO que habla el mismo protocolo (no es un celular). */
+    static void pruebaAyudante() {
+        try {
+            final String token = "tok0123456789abcdef0123456789abcdef";
+            final java.net.ServerSocket ss = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"));
+            final int puerto = ss.getLocalPort();
+            final java.io.ByteArrayOutputStream recibidoU = new java.io.ByteArrayOutputStream();
+            final AtomicInteger tramasF = new AtomicInteger(), tramasX = new AtomicInteger();
+            final CountDownLatch fin = new CountDownLatch(1);
+            Thread falso = new Thread(() -> {
+                try {
+                    for (int vez = 0; vez < 2; vez++) {
+                        java.net.Socket s = ss.accept();
+                        java.io.DataInputStream in = new java.io.DataInputStream(s.getInputStream());
+                        java.io.DataOutputStream out = new java.io.DataOutputStream(s.getOutputStream());
+                        StringBuilder sb = new StringBuilder();
+                        for (int ch; (ch = in.read()) >= 0 && ch != '\n'; ) sb.append((char) ch);
+                        if (!sb.toString().equals("HOLA " + token)) { out.write("NO token\n".getBytes()); out.flush(); s.close(); continue; }
+                        out.write("OK\n".getBytes()); out.flush();
+                        for (int i = 0; i < 3; i++) { // 3 tramas de 20 ms con un patrón conocido
+                            byte[] d = new byte[640]; for (int k = 0; k < d.length; k++) d[k] = (byte) (i * 7 + k);
+                            out.writeByte('D'); out.writeShort(d.length); out.write(d);
+                        }
+                        out.flush();
+                        for (;;) {
+                            int t = in.read();
+                            if (t < 0) break;
+                            int n = in.readUnsignedShort();
+                            byte[] d = new byte[n]; in.readFully(d);
+                            if (t == 'U') synchronized (recibidoU) { recibidoU.write(d, 0, n); }
+                            else if (t == 'F') tramasF.incrementAndGet();
+                            else if (t == 'X') { tramasX.incrementAndGet(); break; }
+                        }
+                        s.close();
+                    }
+                } catch (Exception e) { System.out.println("ayudante falso: " + e); }
+                fin.countDown();
+            }, "ayudante-falso");
+            falso.setDaemon(true);
+            falso.start();
+
+            String mal = null;
+            try { com.grachos.voiceagent.audio.ConexionAyudante.tomar("otro-token-distinto-de-32-caracteres", puerto, null); }
+            catch (java.io.IOException e) { mal = e.getMessage(); }
+            comprueba(mal != null && mal.contains("NO token"), "ayudante: con un token que no es el suyo no entra («" + mal + "»)");
+
+            com.grachos.voiceagent.audio.ConexionAyudante c1 = com.grachos.voiceagent.audio.ConexionAyudante.tomar(token, puerto, null);
+            com.grachos.voiceagent.audio.ConexionAyudante c2 = com.grachos.voiceagent.audio.ConexionAyudante.tomar(token, puerto, null);
+            comprueba(c1 == c2 && c1.viva(), "ayudante: la fuente y el sumidero comparten una sola conexión");
+            byte[] b = new byte[1000];
+            comprueba(c1.leer(b, 0, 1000) == 1000, "ayudante: leer(1000) junta tramas de 640 y devuelve exactamente 1000 bytes");
+            boolean patron = true;
+            for (int k = 0; k < 1000; k++) { int tr = k / 640, off = k % 640; if (b[k] != (byte) (tr * 7 + off)) patron = false; }
+            comprueba(patron, "ayudante: el audio de la bajada llega entero y en orden");
+            byte[] voz = new byte[10001]; for (int k = 0; k < voz.length; k++) voz[k] = (byte) k;
+            comprueba(c1.escribir(voz, 0, voz.length) == voz.length, "ayudante: escribir devuelve lo pedido");
+            c1.vaciar();
+            com.grachos.voiceagent.audio.ConexionAyudante.soltar(c1);
+            comprueba(c1.viva(), "ayudante: al soltar una pieza la conexión sigue (la otra la usa)");
+            com.grachos.voiceagent.audio.ConexionAyudante.soltar(c2);
+            comprueba(fin.await(3, TimeUnit.SECONDS) || tramasX.get() == 1, "ayudante: al soltar la última se avisa con «X» y se cierra");
+            Thread.sleep(200);
+            synchronized (recibidoU) {
+                byte[] r = recibidoU.toByteArray();
+                boolean igual = r.length == 10000;
+                for (int k = 0; igual && k < r.length; k++) if (r[k] != (byte) k) igual = false;
+                comprueba(igual && tramasF.get() == 1 && tramasX.get() == 1,
+                        "ayudante: la subida llega en tramas pares, sin perder ni repetir (10000 B), con 1 «F» y 1 «X»");
+            }
+            ss.close();
+        } catch (Exception e) {
+            comprueba(false, "ayudante: prueba falló con " + e);
+        }
     }
 
     /** Perfil de audio del modo raíz: valores de fábrica del A72, validación estricta (todo corre como root) y guardado. */

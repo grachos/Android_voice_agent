@@ -79,9 +79,21 @@ Estos avisos se mantienen tal cual, como exige la licencia:
   `herramientas/llamadas/*.sh` siguen siendo bash: requieren Git Bash o WSL.
 - `.gitattributes` fuerza LF en `.sh`, `.py` y `.mjs`, y CRLF en `.ps1`.
 
+## Ruta sin root (ayudante de shell)
+
+- Para celulares sin root ni bootloader desbloqueable (probado a mano en un Galaxy A07, Android 16): `sondeo.Ayudante`
+  (`herramientas/sondeo_llamada/`) corre con los permisos de `adb shell` (uid 2000, que tiene `CALL_AUDIO_INTERCEPTION`) y
+  pasa el audio de la llamada a la app por un socket en `127.0.0.1:47653`, protegido con un token que crea la app.
+  Se arranca con `./iniciar_ayudante.sh` (o `.\windows\iniciar_ayudante.ps1`) y hay que repetirlo tras reiniciar el cel.
+- App: `ConexionAyudante`, `FuenteAyudante` y `SumideroAyudante` (paquete `audio`), activadas con `--es ayudante 1`.
+  La subida es de 24 kHz mono y la bajada de 16 kHz mono, igual que las otras rutas.
+- Medido en el A07 con la sonda: se inyectó un tono y se oyó en el otro teléfono, y la bajada capturó voz real.
+  **El ayudante y su integración con la app todavía no se han probado en un celular**: solo contra un ayudante falso en la
+  computadora (8 pruebas en `PruebaMac`) y compilando el APK.
+
 ## Pruebas
 
 - Worker y persona: `npm run prueba` en `token-worker/` pasa 72 de 72.
-- App: `apps/voiceagent/pruebas/correr.sh` pasa Java 170 de 170 y Node 45 de 50. Los 5 fallos de Node ya existían en el
+- App: `apps/voiceagent/pruebas/correr.sh` pasa Java 178 de 178 y Node 45 de 50. Los 5 fallos de Node ya existían en el
   original; no se corrigieron en esta versión. Las pruebas del perfil de audio usan datos sintéticos
   (`apps/voiceagent/pruebas/datos/sintetico_a72`), no un celular.

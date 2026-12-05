@@ -39,11 +39,14 @@ import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyManager;
 
 import com.grachos.voiceagent.audio.FuenteAudio;
+import com.grachos.voiceagent.audio.ConexionAyudante;
+import com.grachos.voiceagent.audio.FuenteAyudante;
 import com.grachos.voiceagent.audio.FuenteNativa;
 import com.grachos.voiceagent.audio.FuenteRaiz;
 import com.grachos.voiceagent.audio.PerfilAudio;
 import com.grachos.voiceagent.audio.RaizUtil;
 import com.grachos.voiceagent.audio.SumideroAudio;
+import com.grachos.voiceagent.audio.SumideroAyudante;
 import com.grachos.voiceagent.audio.SumideroNativo;
 import com.grachos.voiceagent.audio.SumideroRaiz;
 
@@ -127,6 +130,7 @@ public class LlamadaService extends Service {
     static final String EXTRA_WSBASE = "wsbase";   // modo prueba: base ws://ip:puerto/...GenerativeService
     static final String EXTRA_TOKENURL = "tokenurl"; // https:// = Worker de producción (como worker); en modo prueba, el local http://127.0.0.1:8797/token
     static final String EXTRA_SECRETO_PRUEBA = "secreto_prueba"; // modo prueba: secreto FALSO, solo en memoria
+    static final String EXTRA_AYUDANTE = "ayudante";              // sin root: 1 = el audio de la llamada pasa por el ayudante de «shell» (sondeo.Ayudante, 127.0.0.1)
     static final String EXTRA_RAIZ = "raiz";                      // 2.7: 1 = usar tinymix+tinyplay+tinycap vía su (ruta I-3 real)
     static final String EXTRA_SALUDAR = "saludar";                // 2.7: 1 = Aria saluda apenas conecte (sin esperar los 12 s de respaldo)
     static final String EXTRA_WAV_CONTESTAR = "wav_contestar";    // 2.7: ruta a WAV PCM 16-bit mono 16 kHz que se reproduce al pasar la línea a ACTIVE (requiere raiz=1)
@@ -168,6 +172,7 @@ public class LlamadaService extends Service {
     private boolean altavozPedido;              // ponerAltavoz pidió el altavoz al sistema: se suelta al terminar
     private String modoPreambulo = Ajustes.MODO_DEFECTO; // --es modo (lo guardado por config, o el de esta orden)
     private boolean rutaClasica;                // --es ruta_clasica 1 (solo esta orden): marcar sin InCallService
+    private boolean rutaAyudante;               // --es ayudante 1 (solo esta orden): fuente/sumidero por el socket del ayudante sin root
     private boolean rutaRaiz;                   // 2.7 --es raiz 1 (solo esta orden): sumidero/fuente por su+tinymix+tinyplay/tinycap
     private boolean saludarAlContestar;         // 2.7 --es saludar 1 (solo esta orden): Aria saluda apenas conecte
     private String wavContestar;                // 2.7 --es wav_contestar <ruta> (solo esta orden): WAV que se dispara al ACTIVE con raiz=1
@@ -392,6 +397,7 @@ public class LlamadaService extends Service {
     private void prepararOrden() {
         rutaClasica = false;
         rutaRaiz = false;
+        rutaAyudante = false;
         saludarAlContestar = false;
         wavContestar = null;
         fraseSaludo = null;
@@ -459,6 +465,13 @@ public class LlamadaService extends Service {
                 }
             } else {
                 rutaRaiz = false;
+            }
+        }
+        if (intent.hasExtra(EXTRA_AYUDANTE)) {
+            rutaAyudante = "1".equals(valor(intent.getStringExtra(EXTRA_AYUDANTE)));
+            if (rutaAyudante) {
+                if (rutaRaiz) { rutaRaiz = false; Bitacora.log("«ayudante» y «raiz» a la vez: gana el ayudante (sin root)."); }
+                Bitacora.log("Modo SIN ROOT activo: el audio de la llamada pasa por el ayudante de shell (127.0.0.1:" + ConexionAyudante.PUERTO + ").");
             }
         }
         if (intent.hasExtra(EXTRA_SALUDAR)) saludarAlContestar = "1".equals(valor(intent.getStringExtra(EXTRA_SALUDAR)));
@@ -807,7 +820,7 @@ public class LlamadaService extends Service {
         Bundle extras = new Bundle();
         // 2.6: con bocina 0 no se pide ruta. 2.7 raíz: tampoco se pide, porque Telecom aplica el extra
         // en el HAL al momento de ACTIVE y rompe el path MM2→Incall_Music (la voz al modem va por tinyplay).
-        if (bocina && !rutaRaiz) extras.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
+        if (bocina && !rutaRaiz && !rutaAyudante) extras.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
         try {
             PhoneAccountHandle cuenta = telecom.getDefaultOutgoingPhoneAccount("tel");
             if (cuenta != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, cuenta);
@@ -821,7 +834,7 @@ public class LlamadaService extends Service {
             Bitacora.log("placeCall rechazado (" + e.getMessage() + "). Probando ACTION_CALL…");
             try {
                 Intent llamada = new Intent(Intent.ACTION_CALL, tel);
-                if (bocina && !rutaRaiz) llamada.putExtra(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
+                if (bocina && !rutaRaiz && !rutaAyudante) llamada.putExtra(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
                 llamada.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(llamada);
                 Bitacora.log("ACTION_CALL enviado.");
@@ -839,8 +852,9 @@ public class LlamadaService extends Service {
             estadoLlamada = "active";
             actualizarNotificacion("En llamada", numero);
             Bitacora.log("Línea activa (OFFHOOK). Modo Solo marcar: no se capta ni se reproduce; el audio lo pone quien esté junto al cel.");
-            if (rutaRaiz) {
-                Bitacora.log("Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
+            if (rutaRaiz || rutaAyudante) {
+                Bitacora.log(rutaAyudante ? "Ruta SIN ROOT: skip ponerAltavoz (el audio se extrae/inyecta digitalmente, no por la bocina)."
+                        : "Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
             } else {
                 ponerAltavoz();
             }
@@ -906,8 +920,9 @@ public class LlamadaService extends Service {
         estadoLlamada = "active";
         actualizarNotificacion("En llamada", numero);
         Bitacora.log("Línea activa (OFFHOOK). Aprox (sin InCallService); empieza la conversación con el tono filtrado.");
-        if (rutaRaiz) {
-            Bitacora.log("Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
+        if (rutaRaiz || rutaAyudante) {
+            Bitacora.log(rutaAyudante ? "Ruta SIN ROOT: skip ponerAltavoz (el audio se extrae/inyecta digitalmente, no por la bocina)."
+                    : "Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
         } else {
             ponerAltavoz();
         }
@@ -1062,8 +1077,9 @@ public class LlamadaService extends Service {
         estadoLlamada = "active";
         actualizarNotificacion("En llamada", numero);
         Bitacora.log("Línea ACTIVA (STATE_ACTIVE real del InCallService" + trasMarcar + "). Empieza la conversación.");
-        if (rutaRaiz) {
-            Bitacora.log("Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
+        if (rutaRaiz || rutaAyudante) {
+            Bitacora.log(rutaAyudante ? "Ruta SIN ROOT: skip ponerAltavoz (el audio se extrae/inyecta digitalmente, no por la bocina)."
+                    : "Ruta RAÍZ: skip ponerAltavoz (setCommunicationDevice resetea el path del HAL y rompe el mixer Incall_Music).");
         } else {
             ponerAltavoz();
         }
@@ -2078,7 +2094,25 @@ public class LlamadaService extends Service {
         }
     }
 
+    /** Conexión con el ayudante sin root; null (y la razón en la bitácora) si no responde o no hay llamada activa. */
+    private ConexionAyudante conectarAyudante() {
+        try {
+            File dir = getExternalFilesDir(null);
+            if (dir == null) { Bitacora.log("Ayudante: no hay carpeta externa de la app para el token."); return null; }
+            String token = ConexionAyudante.asegurarToken(dir);
+            return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log);
+        } catch (Exception e) {
+            Bitacora.log("Ayudante: no pude conectar (" + e.getMessage() + "). ¿Corriste iniciar_ayudante y hay una llamada activa?");
+            return null;
+        }
+    }
+
     private FuenteAudio construirGrabadora(int fuente, int rate) {
+        if (rutaAyudante) {
+            if (rate != 16000) { Bitacora.log("Ayudante: la bajada es de 16 kHz y se pidió " + rate + "."); return null; }
+            ConexionAyudante c = conectarAyudante();
+            return c == null ? null : new FuenteAyudante(c);
+        }
         if (rutaRaiz) {
             FuenteRaiz fr = new FuenteRaiz(rate, getFilesDir().getAbsolutePath());
             if (fr.getState() != FuenteAudio.ESTADO_LISTO) { fr.release(); return null; }
@@ -2239,6 +2273,11 @@ public class LlamadaService extends Service {
     }
 
     private SumideroAudio construirReproductor(int uso, int rate) {
+        if (rutaAyudante) {
+            if (rate != 24000) { Bitacora.log("Ayudante: la subida es de 24 kHz y se pidió " + rate + "."); return null; }
+            ConexionAyudante c = conectarAyudante();
+            return c == null ? null : new SumideroAyudante(c);
+        }
         if (rutaRaiz) {
             SumideroRaiz sr = new SumideroRaiz(rate, getFilesDir().getAbsolutePath(), prefillTtsMs, ditherTts);
             if (sr.getState() != SumideroAudio.ESTADO_LISTO) { sr.release(); return null; }

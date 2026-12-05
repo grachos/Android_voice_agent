@@ -42,3 +42,11 @@ Reconstruir desde el código: `./construir.sh` (necesita el SDK de Android; ver 
   `com.android.shell`. Si no, `AudioTrack`/`AudioRecord` se identifican como paquete `android` (uid 1000) y AudioFlinger rechaza con
   `createFromTrustedUidNoPackage … invalid attr … uid: 2000 … packageName: android` (en Java: «Cannot create AudioTrack»).
 - Limitación: solo corre con permisos de `adb shell` (uid 2000), no desde una app normal. Hay que relanzarlo tras reiniciar el teléfono.
+
+## El ayudante (`sondeo.Ayudante`)
+
+Misma identidad y mismas llamadas que la sonda, pero de forma permanente: escucha en `127.0.0.1:47653` y le pasa a la app la
+bajada (16 kHz mono) y recibe la subida (24 kHz mono, la convierte a 48 kHz estéreo). Arranque: `./iniciar_ayudante.sh`
+(Windows: `.\windows\iniciar_ayudante.ps1`; `parar` / `-Parar` lo apaga). Bitácora: `adb shell cat /data/local/tmp/ayudante.log`.
+Seguridad: solo escucha en loopback y exige el token que la app guarda en `/sdcard/Android/data/com.grachos.voiceagent/files/ayudante_token.txt`.
+La app lo usa con `--es ayudante 1` (ver `docs/CAMBIOS.md`). Solo funciona con una llamada activa.
