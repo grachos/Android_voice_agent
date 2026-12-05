@@ -472,6 +472,7 @@ public class PruebaMac {
         pruebaPerfilAudio(c);
         pruebaAyudante();
         pruebaAdbLocal();
+        pruebaUiWhatsapp();
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
     }
 
@@ -646,6 +647,30 @@ public class PruebaMac {
         } catch (Exception e) {
             comprueba(false, "adb local: prueba falló con " + e);
         }
+    }
+
+    /** UiWhatsapp con volcados parecidos a los reales del A07 (chat de un negocio, menú de llamada, llamada en curso). */
+    static void pruebaUiWhatsapp() {
+        String chat = "<hierarchy><node index=\"0\" text=\"\" content-desc=\"Atr&#225;s\" bounds=\"[0,71][90,161]\"/>"
+                + "<node text=\"\" content-desc=\"Llamar\" clickable=\"true\" bounds=\"[555,71][645,161]\"/>"
+                + "<node text=\"Mensaje\" content-desc=\"\" bounds=\"[105,1425][416,1487]\"/></hierarchy>";
+        java.util.List<UiWhatsapp.Nodo> n = UiWhatsapp.parsear(chat);
+        UiWhatsapp.Nodo b = UiWhatsapp.buscar(n, UiWhatsapp.BOTON_LLAMAR);
+        comprueba(n.size() == 3 && b != null && b.cx() == 600 && b.cy() == 116, "whatsapp: encuentra el botón «Llamar» y su centro (600,116)");
+        String menu = "<hierarchy><node text=\"\" content-desc=\"Llamada\" bounds=\"[322,184][660,275]\"/>"
+                + "<node text=\"Llamada\" content-desc=\"\" bounds=\"[413,209][531,250]\"/>"
+                + "<node text=\"\" content-desc=\"Videollamada\" bounds=\"[322,275][660,366]\"/>"
+                + "<node text=\"Enviar enlace de llamada\" content-desc=\"\" bounds=\"[413,390][637,476]\"/></hierarchy>";
+        UiWhatsapp.Nodo o = UiWhatsapp.buscar(UiWhatsapp.parsear(menu), UiWhatsapp.OPCION_VOZ);
+        comprueba(o != null && o.cy() == 229, "whatsapp: del menú elige «Llamada» (no la videollamada ni el enlace)");
+        String sonando = "<hierarchy><node text=\"Llamando\" content-desc=\"\" bounds=\"[100,200][600,260]\"/>"
+                + "<node text=\"\" content-desc=\"Finalizar llamada\" bounds=\"[300,1300][420,1420]\"/></hierarchy>";
+        java.util.List<UiWhatsapp.Nodo> s1 = UiWhatsapp.parsear(sonando);
+        comprueba(UiWhatsapp.buscar(s1, UiWhatsapp.CRONOMETRO) == null && UiWhatsapp.buscar(s1, UiWhatsapp.COLGAR) != null,
+                "whatsapp: sonando no hay cronómetro (nadie contestó) y sí botón de colgar");
+        String activa = "<hierarchy><node text=\"00:07\" content-desc=\"\" bounds=\"[300,200][420,260]\"/></hierarchy>";
+        comprueba(UiWhatsapp.buscar(UiWhatsapp.parsear(activa), UiWhatsapp.CRONOMETRO) != null, "whatsapp: el cronómetro 00:07 indica que contestaron");
+        comprueba(UiWhatsapp.parsear(null).isEmpty() && UiWhatsapp.parsear("basura").isEmpty(), "whatsapp: un volcado vacío o roto no truena");
     }
 
     /** Perfil de audio del modo raíz: valores de fábrica del A72, validación estricta (todo corre como root) y guardado. */

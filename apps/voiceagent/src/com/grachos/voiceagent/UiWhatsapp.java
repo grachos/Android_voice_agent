@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 grachos (obra derivada de Agente Isabella, de David Ruiz Duarte (viajatech))
+// SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
+// Android Voice Agent · obra derivada de Agente Isabella (David Ruiz Duarte, viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
+package com.grachos.voiceagent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Lee el volcado de pantalla de `uiautomator dump` (lo corre el ADB local de la app, no el servicio de accesibilidad) y
+ * encuentra los botones de WhatsApp para marcar y colgar una llamada de voz. Java puro: se prueba con volcados reales.
+ * Los textos están en español e inglés; si WhatsApp cambia sus etiquetas, se ajustan aquí.
+ */
+public final class UiWhatsapp {
+    private UiWhatsapp() {}
+
+    public static final class Nodo {
+        public final String texto, desc;
+        public final int izq, arr, der, aba;
+        Nodo(String texto, String desc, int izq, int arr, int der, int aba) {
+            this.texto = texto; this.desc = desc; this.izq = izq; this.arr = arr; this.der = der; this.aba = aba;
+        }
+        public int cx() { return (izq + der) / 2; }
+        public int cy() { return (arr + aba) / 2; }
+        public String etiqueta() { return !desc.isEmpty() ? desc : texto; }
+    }
+
+    /** Botón de la barra del chat (teléfono): abre el menú Llamada / Videollamada / Enviar enlace. */
+    public static final Pattern BOTON_LLAMAR = Pattern.compile("(?i)^(llamar|call)$");
+    /** Opción de llamada de voz del menú (no la videollamada ni el enlace). */
+    public static final Pattern OPCION_VOZ = Pattern.compile("(?i)^(llamada|llamada de voz|voice call|audio call|call)$");
+    /** Cronómetro de la llamada en curso: solo aparece cuando contestaron. */
+    public static final Pattern CRONOMETRO = Pattern.compile("^\\d{1,2}:\\d{2}(:\\d{2})?$");
+    public static final Pattern COLGAR = Pattern.compile("(?i)^(finalizar llamada|terminar llamada|colgar|cancelar|cancelar llamada|end call|hang up|cancel)$");
+
+    private static final Pattern NODO = Pattern.compile("<node\\s([^>]*?)/?>");
+    private static final Pattern ATRIBUTO = Pattern.compile("([\\w-]+)=\"([^\"]*)\"");
+    private static final Pattern CAJA = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
+
+    public static List<Nodo> parsear(String xml) {
+        List<Nodo> lista = new ArrayList<>();
+        if (xml == null) return lista;
+        Matcher m = NODO.matcher(xml);
+        while (m.find()) {
+            String texto = "", desc = "", cajaTxt = "";
+            Matcher a = ATRIBUTO.matcher(m.group(1));
+            while (a.find()) {
+                switch (a.group(1)) {
+                    case "text": texto = deshacer(a.group(2)); break;
+                    case "content-desc": desc = deshacer(a.group(2)); break;
+                    case "bounds": cajaTxt = a.group(2); break;
+                    default: break;
+                }
+            }
+            Matcher c = CAJA.matcher(cajaTxt);
+            if (!c.matches() || (texto.isEmpty() && desc.isEmpty())) continue;
+            lista.add(new Nodo(texto.trim(), desc.trim(), Integer.parseInt(c.group(1)), Integer.parseInt(c.group(2)),
+                    Integer.parseInt(c.group(3)), Integer.parseInt(c.group(4))));
+        }
+        return lista;
+    }
+
+    private static String deshacer(String s) {
+        return s.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    }
+
+    /** Primer nodo cuya descripción o texto coincide por completo con el patrón y que está dentro de [yMin, yMax] (alto de pantalla). */
+    public static Nodo buscar(List<Nodo> nodos, Pattern p, int yMin, int yMax) {
+        for (Nodo n : nodos) {
+            if (n.cy() < yMin || n.cy() > yMax) continue;
+            if ((!n.desc.isEmpty() && p.matcher(n.desc).matches()) || (!n.texto.isEmpty() && p.matcher(n.texto).matches())) return n;
+        }
+        return null;
+    }
+
+    public static Nodo buscar(List<Nodo> nodos, Pattern p) { return buscar(nodos, p, 0, Integer.MAX_VALUE); }
+
+    /** Las etiquetas visibles (para la bitácora cuando no se encuentra lo que se buscaba). */
+    public static String resumen(List<Nodo> nodos) {
+        StringBuilder b = new StringBuilder();
+        for (Nodo n : nodos) {
+            String e = n.etiqueta();
+            if (e.length() > 40) e = e.substring(0, 40) + "…";
+            if (b.length() > 0) b.append(" | ");
+            b.append(e);
+            if (b.length() > 400) break;
+        }
+        return b.toString();
+    }
+}

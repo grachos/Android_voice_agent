@@ -29,6 +29,7 @@ import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.Process;
 import android.speech.tts.TextToSpeech;
 import android.view.accessibility.AccessibilityManager;
@@ -55,6 +56,7 @@ import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -206,6 +208,9 @@ public class LlamadaService extends Service {
     private volatile int trozosVozTirados;      // la cola de voz se llenó y tiró lo más viejo (lo escribe el lector)
 
     // Sesión abierta ANTES de marcar (espec §11.1) y conversación desde la activa.
+    private volatile boolean marcandoWa;           // «llamar_whatsapp» está marcando o esperando que contesten
+    private volatile boolean cancelaMarcaWa;        // llegó «colgar» mientras se marcaba
+    private volatile boolean waMarcadaPorMi;        // la llamada de WhatsApp la marcó esta app: al terminar se cuelga
     private volatile boolean enCurso;           // hay un modo en marcha: otro «llamar» se ignora
     private boolean marcarAlEstarLista;         // MODO_LLAMAR: se marca al llegar setupComplete
     private boolean sesionFueLista;             // ¿llegó setupComplete en esta llamada?
@@ -339,7 +344,27 @@ public class LlamadaService extends Service {
                 }
                 iniciar("llamar".equals(cmd) ? MODO_LLAMAR : "solo_marcar".equals(cmd) ? MODO_SOLO_MARCAR : MODO_PERSONA);
                 break;
+            case "llamar_whatsapp":
+                if (enCurso || marcandoWa) {
+                    Bitacora.log("Ya hay una llamada o sesión en curso; ignoro «llamar_whatsapp». Cuelga primero.");
+                    break;
+                }
+                prepararOrden();
+                aplicarConfig(intent);
+                rutaAyudante = true;
+                ayudanteVoip = true;
+                String digitos = numero == null ? "" : numero.replaceAll("[^0-9]", "");
+                if (digitos.length() < 8 || digitos.length() > 15) {
+                    Bitacora.log("«llamar_whatsapp» necesita el número con código de país (8 a 15 dígitos, ej. 573001234567). No marqué. "
+                            + "Usa solo números tuyos o de personas que aceptaron recibir la llamada.");
+                    break;
+                }
+                marcandoWa = true;
+                cancelaMarcaWa = false;
+                new Thread(() -> marcarWhatsapp(digitos), "marca-whatsapp").start();
+                break;
             case "colgar":
+                if (marcandoWa) cancelaMarcaWa = true;
                 terminar("orden de colgar");
                 break;
             case "tono":
@@ -1889,6 +1914,7 @@ public class LlamadaService extends Service {
         if (s != null) paso("cerrar la sesión", s::cerrar);
         paso("parar el tono", this::pararTonoSostenido);
         if (!noColgar && !MODO_PERSONA.equals(modo)) paso("colgar", this::colgarLinea);
+        if (waMarcadaPorMi) { waMarcadaPorMi = false; paso("colgar la llamada de WhatsApp", this::colgarWhatsapp); }
         paso("detener la captura", this::detenerCaptura);
         paso("detener la bocina", this::detenerReproduccion);
         paso("parar el WAV al contestar", this::detenerWavContestar);
@@ -2164,6 +2190,86 @@ public class LlamadaService extends Service {
         } catch (Exception e) {
             Bitacora.log("Ayudante: no pude arrancarlo desde la app (" + e + ")." + (avisaSiFalla ? " Revisa que aceptaste «¿Permitir depuración USB?» en el cel." : ""));
             return false;
+        }
+    }
+
+    // ---- Llamada de WhatsApp sin tocar el celular: ADB local + volcados de pantalla (uiautomator) + toques (input tap) ----
+
+    private List<UiWhatsapp.Nodo> pantallaWa() throws Exception {
+        return UiWhatsapp.parsear(shellLocal("uiautomator dump /sdcard/wa_ui.xml >/dev/null 2>&1; cat /sdcard/wa_ui.xml"));
+    }
+
+    private void tocarWa(UiWhatsapp.Nodo n) throws Exception {
+        shellLocal("input tap " + n.cx() + " " + n.cy());
+    }
+
+    /** Espera hasta tope ms a que aparezca un nodo que cuadre; null si no aparece (o si cancelaron). */
+    private UiWhatsapp.Nodo esperarWa(java.util.regex.Pattern p, int yMin, int yMax, long topeMs) throws Exception {
+        long fin = SystemClock.elapsedRealtime() + topeMs;
+        do {
+            if (cancelaMarcaWa) return null;
+            UiWhatsapp.Nodo n = UiWhatsapp.buscar(pantallaWa(), p, yMin, yMax);
+            if (n != null) return n;
+            Thread.sleep(700);
+        } while (SystemClock.elapsedRealtime() < fin);
+        return null;
+    }
+
+    /**
+     * Abre el chat con wa.me, toca «Llamar» → «Llamada», espera el cronómetro (= contestaron) y entonces abre la sesión de Aria.
+     * Si no contestan en el tope de timbre, cuelga y no abre Gemini (cero gasto). Requiere la pantalla encendida y desbloqueada.
+     */
+    private void marcarWhatsapp(String digitos) {
+        try {
+            Bitacora.log("WhatsApp: marcando a " + digitos.substring(0, Math.min(4, digitos.length())) + "… (la pantalla debe estar encendida y desbloqueada).");
+            shellLocal("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
+            shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
+            UiWhatsapp.Nodo llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, 12000);
+            if (llamar == null) { falloMarcaWa("no encontré el botón «Llamar» del chat"); return; }
+            tocarWa(llamar);
+            UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 100, 700, 5000);
+            if (voz != null) tocarWa(voz);
+            else Bitacora.log("WhatsApp: no salió el menú de llamada; espero por si la llamada empezó sola.");
+            waMarcadaPorMi = true;
+            long tope = Math.max(10, maxTimbreS) * 1000L;
+            if (esperarWa(UiWhatsapp.CRONOMETRO, 0, Integer.MAX_VALUE, tope) == null) {
+                falloMarcaWa(cancelaMarcaWa ? "cancelado" : "no contestaron en " + (tope / 1000) + " s");
+                return;
+            }
+            if (cancelaMarcaWa) { falloMarcaWa("cancelado"); return; }
+            Bitacora.log("WhatsApp: contestaron; abro la sesión de Aria.");
+            marcandoWa = false;
+            enAccion(() -> iniciar(MODO_PERSONA));
+        } catch (java.net.ConnectException e) {
+            Bitacora.log("WhatsApp: " + AdbLocal.AYUDA_TCPIP + ".");
+            marcandoWa = false;
+        } catch (Exception e) {
+            falloMarcaWa("error (" + e + ")");
+        }
+    }
+
+    private void falloMarcaWa(String motivo) {
+        Bitacora.log("WhatsApp: no se completó la llamada (" + motivo + ").");
+        try { colgarWhatsapp(); } catch (Exception ignorado) {}
+        waMarcadaPorMi = false;
+        marcandoWa = false;
+    }
+
+    /** Toca «Finalizar llamada» (si no se ve, toca la pantalla para mostrar los controles); último recurso: tecla de colgar. */
+    private void colgarWhatsapp() {
+        try {
+            UiWhatsapp.Nodo c = UiWhatsapp.buscar(pantallaWa(), UiWhatsapp.COLGAR);
+            if (c == null) {
+                shellLocal("input tap 360 700");
+                Thread.sleep(500);
+                List<UiWhatsapp.Nodo> pantalla = pantallaWa();
+                c = UiWhatsapp.buscar(pantalla, UiWhatsapp.COLGAR);
+                if (c == null) Bitacora.log("WhatsApp: no vi el botón de colgar. En pantalla: " + UiWhatsapp.resumen(pantalla));
+            }
+            if (c != null) { tocarWa(c); Bitacora.log("WhatsApp: llamada colgada."); }
+            else shellLocal("input keyevent KEYCODE_ENDCALL");
+        } catch (Exception e) {
+            Bitacora.log("WhatsApp: no pude colgar (" + e + "). Cuelga a mano.");
         }
     }
 

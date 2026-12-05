@@ -120,3 +120,8 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 4. Guardar prompts en una base de datos, y marcar cuál usa el agente.
 5. Arrancar el ayudante tras un reinicio sin PC (Termux + depuración inalámbrica; no probado).
 6. Seis candados de `apps/voiceagent/pruebas` (lado Node) fallan desde antes de este trabajo (sistemaAviso, activaReal, Ruta.decidir, «Sistema:», «Grabar», EXTRA_START_CALL_WITH_SPEAKERPHONE): revisar si son candados desactualizados.
+
+### Marcar WhatsApp sin tocar el celular (sin root)
+- `--es cmd llamar_whatsapp --es numero <con código de país>` (o la casilla «Llamada de WhatsApp» + «Llamar con Aria»): por el ADB local abre `https://wa.me/<número>` en WhatsApp, toca «Llamar» → «Llamada» (leyendo la pantalla con `uiautomator dump` y tocando con `input tap`; `UiWhatsapp` lo parsea, con volcados del A07), espera el cronómetro de la llamada (= contestaron) y entonces abre la sesión de Aria. Si no contestan en el tope de timbre, cuelga y no abre Gemini. Al terminar, la app cuelga la llamada que marcó (botón «Finalizar llamada» o tecla ENDCALL).
+- Requiere: adbd en TCP, pantalla encendida y desbloqueada, micrófono de WhatsApp sin silenciar. El A07 es un dispositivo vinculado (no sincroniza contactos), por eso no se usa el intent de contactos.
+- No usa el servicio de accesibilidad de la app (sigue vacío a propósito). Las etiquetas están en español e inglés en `UiWhatsapp`.

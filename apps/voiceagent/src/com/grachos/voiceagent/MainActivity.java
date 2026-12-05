@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         // Llamada de WhatsApp (u otra app VoIP) en vez de llamada por chip: equivale a --es ayudante voip. Aria entra a la
         // llamada de WhatsApp que ya esté activa (con el micrófono de WhatsApp SIN silenciar). Gana sobre «Modo SIN ROOT».
         chkWhatsapp = new CheckBox(this);
-        chkWhatsapp.setText("Llamada de WhatsApp (sin root; Aria entra a la llamada activa, micrófono de WhatsApp sin silenciar)");
+        chkWhatsapp.setText("Llamada de WhatsApp (sin root). «Llamar con Aria» marca por WhatsApp; «Aria sin llamada» entra a la llamada activa. Micrófono de WhatsApp sin silenciar y pantalla encendida");
         chkWhatsapp.setTextColor(TEXTO);
         chkWhatsapp.setButtonTintList(ColorStateList.valueOf(ACENTO));
         chkWhatsapp.setChecked(prefsUi.getBoolean("ui_whatsapp_default", false));
@@ -450,6 +450,8 @@ public class MainActivity extends Activity {
         } else if ("grabar".equals(cmd)) {
             i.putExtra(LlamadaService.EXTRA_FUENTE, FUENTES[iFuente]);
         }
+        // Casilla «Llamada de WhatsApp»: «Llamar con Aria» marca por WhatsApp (ADB local + pantalla) en vez de por el chip.
+        if (chkWhatsapp.isChecked() && "llamar".equals(cmd)) i.putExtra(LlamadaService.EXTRA_CMD, "llamar_whatsapp");
         startForegroundService(i);
         // 2.5: «Grabar» vale para UNA orden: se apaga al salir cualquier llamada o sesión.
         if ("llamar".equals(cmd) || "solo_marcar".equals(cmd) || "persona".equals(cmd)) chkGrabar.setChecked(false);
