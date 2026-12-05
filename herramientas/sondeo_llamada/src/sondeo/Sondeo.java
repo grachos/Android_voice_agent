@@ -55,9 +55,25 @@ public final class Sondeo {
         Class<?> at = Class.forName("android.app.ActivityThread");
         Object hilo = at.getMethod("systemMain").invoke(null);
         Context sistema = (Context) at.getMethod("getSystemContext").invoke(hilo);
+        FalsoShell yo = new FalsoShell(sistema);
+        // AudioTrack/AudioRecord toman su identidad de ActivityThread.currentOpPackageName(), que tras systemMain()
+        // es «android» (uid 1000). El servicio de audio exige que el paquete pertenezca al uid 2000: sin esto
+        // rechaza con «invalid attr … packageName: android». Se la sustituimos por una Application con identidad shell.
+        try {
+            android.app.Application app = new android.app.Application();
+            Method adjuntar = ContextWrapper.class.getDeclaredMethod("attachBaseContext", Context.class);
+            adjuntar.setAccessible(true);
+            adjuntar.invoke(app, yo);
+            java.lang.reflect.Field campo = at.getDeclaredField("mInitialApplication");
+            campo.setAccessible(true);
+            campo.set(hilo, app);
+            p("identidad ante el audio = " + at.getMethod("currentOpPackageName").invoke(null));
+        } catch (Exception e) {
+            p("No pude cambiar la identidad de la aplicación: " + e);
+        }
         Constructor<?> c = android.media.AudioManager.class.getDeclaredConstructor(Context.class);
         c.setAccessible(true);
-        return c.newInstance(new FalsoShell(sistema));
+        return c.newInstance(yo);
     }
 
     static Object invocar(Object am, String metodo, Object... a) {
