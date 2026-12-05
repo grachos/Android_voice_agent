@@ -387,6 +387,10 @@ public class LlamadaService extends Service {
                 if (enCurso || marcandoWa) { Bitacora.log("Hay una llamada en curso; cuelga antes de empezar una campaña."); break; }
                 iniciarCampana(intent);
                 break;
+            case "depuracion":
+                // Prueba/manual: enciende la Depuración inalámbrica (necesita WRITE_SECURE_SETTINGS).
+                Bitacora.log("Depuración inalámbrica: " + (Depuracion.encender(this) ? "encendida." : "no se pudo encender."));
+                break;
             case "campana_parar":
                 campanaParar = true;
                 Bitacora.log(campanaActiva ? "Campaña: me detengo después de colgar la llamada en curso." : "No hay campaña en marcha.");
