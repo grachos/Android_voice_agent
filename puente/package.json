@@ -1,0 +1,9 @@
+{
+  "name": "android-voice-agent-puente",
+  "private": true,
+  "type": "module",
+  "description": "Persona de Aria (prompt/voz/colgar), generador de setup.json y Gemini falso para pruebas — Android Voice Agent, por David Ruiz Duarte (viajatech)",
+  "author": "David Ruiz Duarte (viajatech) <https://viajatech.com>",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "dependencies": { "ws": "^8.18.0" }
+}
