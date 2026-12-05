@@ -3,14 +3,19 @@
 # SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
 # Agente Isabella · Autor: David Ruiz Duarte (viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
 # Corre DENTRO del celular, en Termux. Reactiva «adb tcpip 5555» sin la PC.
-# Requisitos (una sola vez): pkg install android-tools nmap · Depuración inalámbrica activa y ya emparejada
+# Requisitos (una sola vez): pkg install android-tools nmap python · Depuración inalámbrica activa y ya emparejada
 # (adb pair) · Termux autorizado en el 5555 («Permitir siempre»).
 # Uso: bash reactivar_5555.sh [IP_del_celular]   (si no se da, usa ~/.ip_celular o la IP de wlan0)
 set -u
 IP="${1:-}"
+# IP actual del celular (sin permisos: es el truco del socket UDP, no envía nada). Requiere: pkg install python
+if [ -z "$IP" ] && command -v python3 >/dev/null; then
+  IP="$(python3 -c "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(('8.8.8.8',80));print(s.getsockname()[0])" 2>/dev/null)"
+fi
+# Solo redes locales: con datos móviles no hay Depuración inalámbrica que reactivar.
+case "$IP" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;; *) IP="";; esac
 [ -z "$IP" ] && [ -f "$HOME/.ip_celular" ] && IP="$(tr -d ' \n' < "$HOME/.ip_celular")"
-[ -z "$IP" ] && IP="$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -1)"
-if [ -z "$IP" ]; then echo "No sé la IP del celular. Uso: bash reactivar_5555.sh 192.168.X.X"; exit 2; fi
+if [ -z "$IP" ]; then echo "No encuentro la IP del celular (¿sin Wi-Fi?). Uso: bash reactivar_5555.sh 192.168.X.X"; exit 2; fi
 echo "$IP" > "$HOME/.ip_celular"
 
 ok() { adb -s "$IP:$1" shell id 2>/dev/null | grep -q 'uid=2000'; }
