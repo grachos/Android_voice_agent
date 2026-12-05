@@ -50,3 +50,12 @@ bajada (16 kHz mono) y recibe la subida (24 kHz mono, la convierte a 48 kHz est�
 (Windows: `.\windows\iniciar_ayudante.ps1`; `parar` / `-Parar` lo apaga). Bitácora: `adb shell cat /data/local/tmp/ayudante.log`.
 Seguridad: solo escucha en loopback y exige el token que la app guarda en `/sdcard/Android/data/com.grachos.voiceagent/files/ayudante_token.txt`.
 La app lo usa con `--es ayudante 1` (ver `docs/CAMBIOS.md`). Solo funciona con una llamada activa.
+
+## Sonda de llamadas VoIP (WhatsApp) — `voip-info`, `voip-captura`, `voip-tono`
+
+Prueba si el usuario shell (permisos MODIFY_AUDIO_ROUTING y CAPTURE_VOICE_COMMUNICATION_OUTPUT, comprobados `granted=true` en el A07)
+puede, con una política de audio dinámica, capturar lo que reproduce una app VoIP (la voz de la otra persona) e inyectar audio como
+micrófono de esa app. **Experimental y sin resultado todavía.** Se usa con una llamada de WhatsApp a TU otro teléfono:
+`... sondeo.Sondeo voip-info` (sin llamada) · `voip-captura 5 [paquete]` · `voip-tono 5 [paquete]` (paquete por defecto `com.whatsapp`).
+Las llamadas de WhatsApp no pasan por la API de llamadas por chip. Automatizar la app normal de WhatsApp va contra sus términos:
+usar solo con un número de pruebas.

@@ -37,18 +37,24 @@ public final class Sondeo {
         }
     }
 
+    private static Context contexto;
+    /** El contexto con identidad shell que usa audioManager(); lo necesita Voip para crear la política de audio. */
+    static Context contextoShell() { return contexto; }
+
     public static void main(String[] args) throws Exception {
         String modo = args.length > 0 ? args[0] : "info";
         int seg = args.length > 1 ? Integer.parseInt(args[1]) : 5;
+        String paquete = args.length > 2 ? args[2] : "com.whatsapp";
         if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
         Object am = audioManager();
         p("Android SDK " + android.os.Build.VERSION.SDK_INT + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " · uid " + android.os.Process.myUid());
         p("isPstnCallAudioInterceptable = " + invocar(am, "isPstnCallAudioInterceptable"));
         p("modo de audio = " + invocar(am, "getMode") + " (0 normal, 1 timbrando, 2 en llamada de red, 3 en llamada de voz/VoIP; sin llamada activa sale 0)");
-        if (modo.equals("tono")) tono(am, seg);
+        if (modo.startsWith("voip")) Voip.correr(am, modo, seg, paquete);
+        else if (modo.equals("tono")) tono(am, seg);
         else if (modo.equals("captura")) captura(am, seg);
-        else if (!modo.equals("info")) p("Modo desconocido: " + modo + " (info | tono | captura)");
+        else if (!modo.equals("info")) p("Modo desconocido: " + modo + " (info | tono | captura | voip-info | voip-captura | voip-tono)");
     }
 
     static Object audioManager() throws Exception {
@@ -56,6 +62,7 @@ public final class Sondeo {
         Object hilo = at.getMethod("systemMain").invoke(null);
         Context sistema = (Context) at.getMethod("getSystemContext").invoke(hilo);
         FalsoShell yo = new FalsoShell(sistema);
+        contexto = yo;
         // AudioTrack/AudioRecord toman su identidad de ActivityThread.currentOpPackageName(), que tras systemMain()
         // es «android» (uid 1000). El servicio de audio exige que el paquete pertenezca al uid 2000: sin esto
         // rechaza con «invalid attr … packageName: android». Se la sustituimos por una Application con identidad shell.
