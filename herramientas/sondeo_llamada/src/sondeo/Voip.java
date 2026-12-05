@@ -203,10 +203,10 @@ final class Voip {
         return inv(b, "build");
     }
 
-    /** Para el ayudante: lo que la app reproduce (voz de la otra persona), 48 kHz estéreo. Devuelve {política, AudioRecord}. */
+    /** Para el ayudante: lo que la app reproduce (voz de la otra persona), 16 kHz mono (la captura privilegiada no pasa de 16 kHz). Devuelve {política, AudioRecord}. */
     static Object[] abrirCaptura(Object am, int uid) throws Exception {
         AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build();
+                .setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
         Object mix = nuevoMix(reglaUid(uid, "MIX_ROLE_PLAYERS"), f, (Integer) campo(Class.forName("android.media.audiopolicy.AudioMix"), "ROUTE_FLAG_LOOP_BACK"));
         Object politica = registrar(am, mix);
         try {

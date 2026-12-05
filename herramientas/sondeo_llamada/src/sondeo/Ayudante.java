@@ -130,8 +130,7 @@ public final class Ayudante {
         Thread bajada = new Thread(() -> {
             try {
                 grab.startRecording();
-                byte[] t = new byte[voip ? TRAMA_BAJADA * 6 : TRAMA_BAJADA]; // VoIP: 48 kHz estéreo = 6 veces más bytes por 20 ms
-                byte[] mono = new byte[TRAMA_BAJADA];
+                byte[] t = new byte[TRAMA_BAJADA]; // chip y VoIP: 16 kHz mono, 20 ms
                 while (vivo[0]) {
                     int leidos = 0;
                     while (leidos < t.length && vivo[0]) {
@@ -141,18 +140,6 @@ public final class Ayudante {
                     }
                     if (leidos < t.length) return;
                     byte[] enviar = t;
-                    if (voip) { // promedio de 3 muestras y de los 2 canales → 16 kHz mono
-                        for (int i = 0; i < TRAMA_BAJADA / 2; i++) {
-                            int suma = 0;
-                            for (int k = 0; k < 3; k++) {
-                                int base = (i * 3 + k) * 4;
-                                suma += (short) ((t[base] & 0xff) | (t[base + 1] << 8)) + (short) ((t[base + 2] & 0xff) | (t[base + 3] << 8));
-                            }
-                            short v = (short) (suma / 6);
-                            mono[2 * i] = (byte) v; mono[2 * i + 1] = (byte) (v >> 8);
-                        }
-                        enviar = mono;
-                    }
                     out.writeByte('D'); out.writeShort(enviar.length); out.write(enviar); out.flush();
                 }
             } catch (Exception e) { if (vivo[0]) Sondeo.p("hilo de bajada: " + e); vivo[0] = false; }
