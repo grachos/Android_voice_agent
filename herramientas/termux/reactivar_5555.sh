@@ -16,7 +16,7 @@ echo "$IP" > "$HOME/.ip_celular"
 ok() { adb -s "$IP:$1" shell id 2>/dev/null | grep -q 'uid=2000'; }
 
 adb connect "$IP:5555" >/dev/null 2>&1
-if ok 5555; then echo "El 5555 ya estaba activo. Nada que hacer."; exit 0; fi
+if ok 5555; then [ -t 1 ] && echo "El 5555 ya estaba activo. Nada que hacer."; exit 0; fi
 
 command -v nmap >/dev/null || { echo "Falta nmap: pkg install nmap"; exit 3; }
 echo "5555 apagado. Buscando el puerto de la Depuración inalámbrica en $IP …"
