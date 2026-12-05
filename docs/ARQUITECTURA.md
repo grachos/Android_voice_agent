@@ -35,12 +35,14 @@ la red → módem → VOC_REC_DL → MultiMedia9 → PCM hw:0,23
 Los nombres de los mezcladores y los números de PCM son los del Galaxy A72 (Qualcomm). En otro celular,
 `herramientas/llamadas/prueba_0r.sh` los busca por patrón en la salida de `tinymix` y prueba la ruta sin la app.
 Si tu equipo no es Qualcomm, probablemente tendrás que investigar sus mezcladores y ajustar `audio/RaizUtil.java`,
-`audio/SumideroRaiz.java` y `audio/FuenteRaiz.java`.
+`audio/SumideroRaiz.java` y `audio/FuenteRaiz.java` (en `apps/voiceagent/src/com/grachos/voiceagent/`).
 
 ## Flujo del token
 1. La app manda `POST <worker>/token` con la cabecera `X-Device-Secret` y `{"idioma","max_min","modo"}`.
 2. El Worker compara el secreto en tiempo constante, revisa los topes en KV (3/min, 30/día) y elige la variante de
-   `setup.json` (modo × idioma × minutos).
+   `setup.json` (modo × idioma × minutos). Modos: `servicios` (por omisión; Aria cuenta lo de «CONOCIMIENTO» de
+   `puente/lib/persona.mjs`), `persona` (platica con su personalidad, apta para cualquiera) y `flexible` (asistente
+   general). La app manda el modo en `POST /token`; el de la URL tiene prioridad sobre el del cuerpo.
 3. Pide a Google un token efímero **de un solo uso** con esa configuración amarrada (voz, prompt, función `colgar`, VAD).
 4. La app abre `BidiGenerateContentConstrained` con ese token. La persona y la voz no se pueden cambiar desde el cel.
 
@@ -74,6 +76,7 @@ Recomendado para máxima claridad: `ganancia_tts 45 · preenfasis 12 · hpf_hz 1
   `{ok, token, modelo, …}`, audio PCM16 mono 16 kHz de subida / 24 kHz de bajada, función `colgar`, textos «Sistema:»).
 
 ## Pruebas sin celular ni cuota
-- Worker: `cd puente && npm install && cd ../token-worker && npm install && npm run prueba` (72 verificaciones).
-- App: `apps/voiceagent/pruebas/correr.sh` (Java 162 + Node 50). Nota honesta: 4 verificaciones estáticas de
-  Node se escribieron para la versión 2.6 y no se actualizaron tras el modo raíz (fallan igual en el código original).
+- Worker: `cd puente && npm install && cd ../token-worker && npm install && npm run prueba` (72 verificaciones, todas pasan).
+- App: `apps/voiceagent/pruebas/correr.sh` (Java 162 pasan, 0 fallan; Node 45 pasan, 5 fallan). Nota honesta: esas 5
+  verificaciones estáticas de Node (aviso «Sistema:» en la transcripción, pantalla «Grabar», bocina en `marcar()`,
+  etc.) no se actualizaron tras el modo raíz; fallan igual en el código original.

@@ -24,3 +24,6 @@ Software y servicios de terceros que usa la guía (NO incluidos en este reposito
 - Cloudflare Wrangler / Workers — términos de Cloudflare
 - ws (npm, para las pruebas locales) — MIT
 - Google Gemini API (Gemini Live, voz «Zephyr») — términos de las APIs de Google
+
+Obra derivada: Android Voice Agent (grachos), 2026
+Modificaciones descritas en docs/CAMBIOS.md. Proyecto independiente, no respaldado por viajatech.

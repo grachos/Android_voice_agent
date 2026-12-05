@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
 // Agente Isabella · Autor: David Ruiz Duarte (viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
 //
-// PERSONA DE PERSONA para las llamadas: el prompt, la voz, la función «colgar» y la configuración de la sesión de
+// PERSONA DE ARIA para las llamadas: el prompt, la voz, la función «colgar» y la configuración de la sesión de
 // Gemini Live. El Worker la amarra dentro de cada token efímero (src/setup.json), así que el cel nunca la puede cambiar.
 //
 // Para personalizarla:

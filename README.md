@@ -1,218 +1,148 @@
-<!-- 🌐 REPO PÚBLICO · android-voice-agent · versión para redes, SIN llaves ni datos privados. El laboratorio privado de trabajo es otro repositorio. -->
-
-<picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/viajatech/agente-isabella/main/docs/img/presentacion/hero-movil.svg">
-  <img alt="Android Voice Agent — la IA que hace llamadas reales desde tu propio Android. Creado por David Ruiz Duarte (viajatech)." src="docs/img/presentacion/hero.svg" width="100%">
-</picture>
-
-<p align="center">
-  <a href="https://www.youtube.com/shorts/oSUbPbwd6TY"><img src="docs/img/presentacion/btn-video.svg" height="44" alt="Ver el video"></a>
-  <a href="#instalar"><img src="docs/img/presentacion/btn-instalar.svg" height="44" alt="Instalar"></a>
-  <a href="#como-funciona"><img src="docs/img/presentacion/btn-como.svg" height="44" alt="Cómo funciona"></a>
-  <a href="docs/BOOT_RECOVERY.md"><img src="docs/img/presentacion/btn-rescate.svg" height="44" alt="Si no arranca"></a>
-</p>
-
-<h3 align="center">Tu celular. Tu SIM. Tu llamada. La voz es de Aria.</h3>
-
-<p align="center">
-  Una app Android que marca desde <b>tu propia línea</b> y conversa en tiempo real con la voz en vivo de <b>Google Gemini</b>.<br>
-  Sin Twilio, sin números rentados, sin VoIP de terceros.
-</p>
-
-<p align="center">
-  <img alt="Android 14+" src="https://img.shields.io/badge/Android-14%2B-1FE03C?style=for-the-badge&logo=android&logoColor=white&labelColor=0E0D14">
-  <img alt="Gemini Live, voz Zephyr" src="https://img.shields.io/badge/Gemini_Live-voz_Zephyr-FF2A6D?style=for-the-badge&logo=googlegemini&logoColor=white&labelColor=0E0D14">
-  <img alt="Root con Magisk" src="https://img.shields.io/badge/root-Magisk-6C5CFF?style=for-the-badge&labelColor=0E0D14">
-  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white&labelColor=0E0D14">
-</p>
-
-> **🌐 Repositorio público y limpio** — sin llaves, sin tokens y sin datos privados.
-> Para que funcione, **tú pones tus propias llaves** (se explica paso a paso).
-
-## 📞 ¿Qué es esto?
-
-**Android Voice Agent** es una app Android que marca un número desde **tu propia línea** y conversa en tiempo real con
-la persona que contesta, usando la voz en vivo de **Google Gemini**.
-
-La voz de Aria entra **digitalmente** al canal de la llamada (no por la bocina), así que se oye limpia y sin eco.
-Para eso el celular necesita **root con Magisk**: Android no deja que una app normal meta audio a una llamada.
-
-<p align="center">
-  <img alt="Ejemplo de llamada de prueba: Aria saluda diciendo que es una inteligencia artificial, platica y cuelga sola." src="docs/img/presentacion/llamada.svg" width="340">
-</p>
-<p align="center"><sub>Ejemplo de una llamada de prueba. La primera frase de Aria <b>siempre</b> dice que es una inteligencia artificial.</sub></p>
-
-| Lo que hace | Cómo |
-|---|---|
-| 🗣️ Conversa en vivo por teléfono | Gemini Live por WebSocket, audio PCM 16/24 kHz |
-| 🔐 Tus llaves nunca viven en el cel | Un Worker de Cloudflare (gratis) entrega tokens efímeros de un solo uso |
-| 🤖 Se presenta SIEMPRE como IA | Primera frase obligatoria: «Soy una inteligencia artificial…» |
-| ⏱️ No gasta de más | 8 fusibles: techo por llamada, topes por minuto/día, cuelga en silencio, nunca reconecta… |
-| 📵 Contra toques accidentales | Confirmación de 3 s antes de marcar |
-| 🎚️ Audio afinable | Volumen TTS, pre-énfasis, filtro de graves, soft-clip |
-| 💬 Modo sin llamada | Platica con Aria por el micrófono y la bocina del cel (no requiere root) |
-| 🧪 Pruebas sin gastar | Gemini falso y Worker local para probar todo en la Mac |
-
-## 🎬 Míralo en acción
-
-<p align="center">
-  <a href="https://www.youtube.com/shorts/oSUbPbwd6TY"><img alt="Ver el video «Agentes autónomos que marcan por ti» en YouTube Shorts" src="docs/img/presentacion/video.svg" width="100%"></a>
-</p>
-
-<a id="como-funciona"></a>
-
-## ⚙️ Cómo funciona
-
-<picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/viajatech/agente-isabella/main/docs/img/presentacion/como-funciona-movil.svg">
-  <img alt="Diagrama: tu Worker de Cloudflare guarda la llave y entrega tokens de un solo uso; el celular conversa con Gemini Live y mete la voz de Aria a la llamada VoLTE por tu SIM; la Mac solo compila, instala y configura." src="docs/img/presentacion/como-funciona.svg" width="100%">
-</picture>
-
-1. **La app pide un token a tu Worker de Cloudflare.** El Worker revisa el secreto del aparato y los topes (3 por minuto,
-   30 por día). Tu llave de Gemini vive **solo** ahí.
-2. **Google entrega un token efímero de un solo uso**, con la voz y la persona ya amarradas: desde el cel no se pueden cambiar.
-3. **El celular abre Gemini Live** con ese token: audio en vivo, voz «Zephyr».
-4. **La voz de Aria entra digital a la llamada** por los mezcladores de audio del celular (root con Magisk): tu SIM, tu línea.
-
-La Mac solo compila, instala y configura. El detalle técnico está en **[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)**.
-
-<a id="instalar"></a>
-
-## 🚀 Instálalo con tu agente de IA
-
-Este repo está escrito para que **tu agente de IA te guíe** (Claude Code, Codex, Gemini CLI, Copilot, Cursor…):
-
-```bash
-git clone https://github.com/viajatech/agente-isabella.git
-cd android-voice-agent
-# Abre aquí tu agente y escríbele:
-#   «Lee AGENTS.md y guíame paso a paso para instalar Android Voice Agent en mi celular.»
-```
-
-El agente hace lo de la computadora; **tú** haces lo que solo una persona puede hacer: tocar el celular, apretar los
-botones de volumen y encendido, aceptar borrados y escribir tus contraseñas. En cada uno de esos momentos el agente
-**se detiene, te explica y espera**.
-
-<picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/viajatech/agente-isabella/main/docs/img/presentacion/fases-movil.svg">
-  <img alt="El camino en fases: 0 diagnóstico, 1 preparar la Mac, 2 preparar el celular (tú), 3 llaves y Worker (tú pegas tu llave), 4 compilar e instalar (ya platica contigo), 5 root con Magisk (tú), 6 configurar la app, 7 primera llamada (tú), 8 afinar el audio." src="docs/img/presentacion/fases.svg" width="100%">
-</picture>
-
-<p align="center"><sub>Todo el detalle de cada fase está en <a href="AGENTS.md"><b>AGENTS.md</b></a>.</sub></p>
-
-### Lo que necesitas
-
-| | |
-|---|---|
-| 📱 Un celular Android **14 o más nuevo** que puedas rootear | Probado en **Samsung Galaxy A72** (Qualcomm). Úsalo de pruebas: el root **borra todo**. |
-| 💻 Una Mac (Apple Silicon o Intel) | Los scripts están hechos para macOS + Homebrew. |
-| 🔌 Un cable USB **de datos** | Uno que solo carga no sirve. |
-| 🔑 Tu llave de **Google AI Studio** | Se crea gratis en <https://aistudio.google.com/apikey>. Gemini tiene nivel gratuito con límites; algunos usos pueden cobrarse: revisa <https://ai.google.dev/pricing>. |
-| ☁️ Una cuenta de **Cloudflare** | Gratis. Ahí vive el Worker que guarda tu llave. |
-| 📞 Un segundo teléfono **tuyo** | Para las pruebas: Aria llama a ese número. |
-
-## 🔐 Dónde van TUS llaves (y dónde NO)
-
-| Qué | Dónde va | Cómo |
-|---|---|---|
-| Llave de Gemini (AI Studio) | **Solo** en el Worker de Cloudflare | `npx wrangler secret put GEMINI_API_KEY_AQ` (la pegas tú en tu Terminal) |
-| Secreto del aparato | En el Worker y en la app | `./configurar_app.sh` lo genera y lo pasa por tubería, sin mostrarlo |
-| URL de tu Worker | `mi_config.env` (local, fuera de git) | `cp mi_config.env.example mi_config.env` |
-| Llave de firma del APK | `llaves/` (local, fuera de git) | `./compilar.sh` la crea la primera vez; su contraseña va al Llavero de macOS |
-
-> ⚠️ **Nunca** pegues una llave en un chat, en un archivo que vaya a git ni en la línea de `adb shell`.
-> Antes de publicar tu copia, corre `python3 herramientas/escanear_secretos.py .`
-
-## 🛟 ¿Flasheaste y no arranca?
-
-Si después del root el celular cae en bucle a recovery, o samloader se atora en el pre-flight,
-**[La odisea del boot](docs/BOOT_RECOVERY.md)** junta los parches reales que revivieron nuestro Galaxy A72:
-
-- un `vbmeta` desactivado de 4 KB hecho con `avbtool` de AOSP;
-- el atajo para el issue #43 de samloader-rs;
-- el truco del fastboot verde para apagar un cel atorado en bucle;
-- y quién hace qué entre la persona y los agentes mientras el cel está en el limbo.
-
-<details>
-<summary><b>🗂️ Estructura del repo</b></summary>
-
-```
-apps/voiceagent/   App Android (Java, sin Gradle): llamada, audio raíz, Gemini Live, UI
-  magisk_modulo/         Módulo Magisk opcional (app privilegiada)
-  pruebas/           Pruebas de la app en la Mac, sin cel ni cuota
-token-worker/            Worker de Cloudflare: guarda tu llave y acuña tokens efímeros
-puente/                  Persona de Aria (EDITABLE), generador de setup y Gemini falso
-herramientas/            Diagnóstico de la ruta raíz (prueba 0r) y escáner de secretos
-compilar.sh · instalar.sh · preparar_mac.sh · vincular_cel.sh · configurar_app.sh
-docs/                    Arquitectura, problemas resueltos y rescate si el cel no arranca tras el root
-  img/                   Arte del proyecto, gráficos de esta portada y la vista previa para redes
-```
-
-</details>
-
-## 🎨 Personaliza a Aria
-
-Edita la sección **«TU CONFIGURACIÓN»** de [`puente/lib/persona.mjs`](puente/lib/persona.mjs): a nombre de quién
-llama, qué sabe (tu negocio, tu proyecto) y la voz. Luego `cd token-worker && npm run genera-setup && npx wrangler deploy`.
-El celular no se toca: la persona viaja dentro de cada token.
-
-## 🤝 Uso responsable
-
-Aria **siempre** dice que es una IA. Llama **solo** a números tuyos o de personas que aceptaron. Nada de spam,
-fraude, suplantación ni grabaciones sin aviso. Lee **[USO_RESPONSABLE.md](USO_RESPONSABLE.md)**: el mal uso revoca la
-licencia.
-
-## 📜 Licencia y créditos
-
-<img alt="Licencia: no comercial y con atribución" src="https://img.shields.io/badge/licencia-no_comercial_%2B_atribuci%C3%B3n-FF2A6D?style=for-the-badge&labelColor=0E0D14">
-
-**Licencia Android Voice Agent 1.0** — atribución obligatoria · uso no comercial · uso responsable ([LICENSE](LICENSE)).
-Si lo usas, lo compartes o haces un video, da crédito:
+# Android Voice Agent
 
 > **Agente Isabella — creado por David Ruiz Duarte (viajatech)** · <https://viajatech.com> · <https://github.com/viajatech/agente-isabella>
 
-Sin garantía: rootear y flashear puede borrar tus datos o dañar tu equipo. No nos hacemos responsables del uso que le des.
+> **Aviso:** Android Voice Agent es una **obra derivada y modificada** de «Agente Isabella». Es de **uso no comercial**
+> y se distribuye con atribución obligatoria (ver [LICENSE](LICENSE) y [NOTICE](NOTICE)). Es un **proyecto independiente**:
+> no está respaldado ni patrocinado por viajatech. Las modificaciones están descritas en [docs/CAMBIOS.md](docs/CAMBIOS.md).
 
-El arte y los gráficos de este repositorio (`docs/img/`) son de **viajatech** y quedan cubiertos por la misma licencia:
-no los uses para otra cosa ni les quites el crédito.
+## Qué es
 
-<br>
+Android Voice Agent es una app Android que marca una llamada desde **tu propia línea** y conversa en tiempo real con
+quien contesta, usando la voz en vivo de **Google Gemini** (voz «Zephyr»). La voz de la asistente, **Aria**, entra
+digitalmente al canal de la llamada, así que no hay eco ni bocina de por medio.
 
-<picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/viajatech/agente-isabella/main/docs/img/presentacion/pie-movil.svg">
-  <img alt="Hecho en México por David Ruiz Duarte · viajatech" src="docs/img/presentacion/pie.svg" width="100%">
-</picture>
+Para meter audio a una llamada el celular necesita **root con Magisk**. Sin root, la app también sirve para platicar
+con Aria por el micrófono y la bocina del celular («Aria sin llamada»).
 
-<p align="center">
-  <a href="https://viajatech.com"><img alt="viajatech.com" src="https://img.shields.io/badge/viajatech.com-0E0D14?style=for-the-badge&logo=googlechrome&logoColor=FF2A6D"></a>
-  <a href="https://viajatech.com/isabella"><img alt="Aria en vivo" src="https://img.shields.io/badge/Aria_en_vivo-0E0D14?style=for-the-badge&logo=googlegemini&logoColor=1FE03C"></a>
-  <br>
-  <a href="https://www.youtube.com/@viajatech"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-0E0D14?style=for-the-badge&logo=youtube&logoColor=FF2A6D"></a>
-  <a href="https://www.instagram.com/viajatech/"><img alt="Instagram" src="https://img.shields.io/badge/Instagram-0E0D14?style=for-the-badge&logo=instagram&logoColor=FF2A6D"></a>
-  <a href="https://www.tiktok.com/@viajatech"><img alt="TikTok" src="https://img.shields.io/badge/TikTok-0E0D14?style=for-the-badge&logo=tiktok&logoColor=FF2A6D"></a>
-  <a href="https://x.com/viajatech"><img alt="X" src="https://img.shields.io/badge/X-0E0D14?style=for-the-badge&logo=x&logoColor=FF2A6D"></a>
-  <a href="https://www.threads.com/@viajatech"><img alt="Threads" src="https://img.shields.io/badge/Threads-0E0D14?style=for-the-badge&logo=threads&logoColor=FF2A6D"></a>
-  <a href="https://github.com/viajatech"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-0E0D14?style=for-the-badge&logo=github&logoColor=FF2A6D"></a>
-</p>
+## Qué hace
 
-<p align="center"><b>⭐ Si te gustó, regálale una estrella al repo: así le llega a más gente.</b></p>
+| Función | Cómo |
+|---|---|
+| Conversa en vivo por teléfono | Gemini Live por WebSocket, audio PCM 16 kHz (subida) y 24 kHz (bajada) |
+| Tus llaves no viven en el celular | Un Worker de Cloudflare guarda la llave de Gemini y entrega tokens efímeros de un solo uso |
+| Se presenta como IA | La primera frase de Aria dice que es una inteligencia artificial |
+| Límites de gasto | Techo por llamada (1 a 5 min), vigilante de silencio, topes del Worker de 3 por minuto y 30 por día |
+| Contra toques accidentales | Confirmación de 3 s antes de marcar |
+| Audio ajustable | Ganancia, pre-énfasis, filtro de graves y soft-clip |
+| Modo sin llamada | Platica con Aria por el micrófono y la bocina (no requiere root) |
+| Pruebas sin celular ni cuota | Gemini falso y Worker local para probar en la Mac |
 
----
+## Arquitectura
+
+```
+Mac (compila, instala, configura)     Cloudflare Worker (tuyo)          Google Gemini Live
+            │ USB                       guarda GEMINI_API_KEY_AQ          voz «Zephyr»
+            ▼                           acuña tokens de 1 uso  ──HTTPS──▶
+Celular Android 14+ con root ──POST /token──┘                             ▲
+  app (apps/voiceagent)  ──────── WebSocket (TLS) ─────────────────────────┘
+  └─ Modo RAÍZ: tinyplay/tinycap vía su ──▶ llamada por tu SIM ──▶ tu otro teléfono
+```
+
+- **`apps/voiceagent/`**: app Android en Java, sin Gradle (aapt2 → javac → d8 → apksigner).
+- **`token-worker/`**: Worker de Cloudflare que guarda tu llave y entrega los tokens.
+- **`puente/`**: persona de Aria (`lib/persona.mjs`), generador de `setup.json` y Gemini falso para pruebas.
+- **`herramientas/`**: diagnóstico de la ruta de audio raíz y escáner de secretos.
+
+El detalle técnico está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+## Requisitos
+
+- Celular Android **14 o más nuevo** que puedas rootear. Probado en **Samsung Galaxy A72** (Qualcomm). Úsalo de pruebas:
+  el root borra los datos.
+- Mac (Apple Silicon o Intel) con Homebrew. Los scripts están hechos para macOS.
+- Cable USB **de datos**.
+- Llave de **Google AI Studio** (<https://aistudio.google.com/apikey>). Gemini tiene nivel gratuito con límites;
+  revisa <https://ai.google.dev/pricing>.
+- Cuenta gratuita de **Cloudflare**.
+- Un segundo teléfono tuyo, para las pruebas.
+
+## Dónde van tus llaves
+
+| Qué | Dónde va |
+|---|---|
+| Llave de Gemini | **Solo** en el Worker: `npx wrangler secret put GEMINI_API_KEY_AQ` (la pegas tú en tu Terminal) |
+| Secreto del aparato | Lo genera `./configurar_app.sh` y lo sube por tubería, sin mostrarlo |
+| URL del Worker y números | `mi_config.env` (local, fuera de git; plantilla en `mi_config.env.example`) |
+| Llave de firma del APK | `llaves/` (local, fuera de git); su contraseña va al Llavero de macOS |
+
+Nunca pegues una llave en un chat, en un archivo versionado ni en la línea de `adb shell`. Antes de publicar tu copia:
+`python3 herramientas/escanear_secretos.py .`
+
+## Instalación
+
+La guía paso a paso está pensada para un agente de IA (Claude Code, Codex, Gemini CLI, Cursor…) que te acompañe:
+
+```bash
+git clone <URL_DE_TU_COPIA> android-voice-agent
+cd android-voice-agent
+# Abre tu agente aquí y escribe:
+#   «Lee AGENTS.md y guíame paso a paso para instalar Android Voice Agent en mi celular.»
+```
+
+En resumen, lo que hace cada paso (detalle completo en [AGENTS.md](AGENTS.md)):
+
+1. Diagnóstico de la Mac y del celular; `./preparar_mac.sh` instala lo que falte.
+2. Activar depuración USB en el celular y verificar con `adb devices -l`.
+3. Crear la llave de Gemini, `cd token-worker && npm install`, `npx wrangler login`, crear el KV `TOPES` y desplegar con `npx wrangler deploy`.
+4. Configurar `mi_config.env` y compilar e instalar con `./compilar.sh voiceagent` e `./instalar.sh voiceagent`.
+5. Root con Magisk (lo hace la persona, con la guía oficial de Magisk).
+6. `./configurar_app.sh`: secreto del aparato, Worker y permisos.
+7. Primera llamada de prueba, con tu consentimiento.
+
+Los pasos que tocan el celular, borran datos o piden contraseñas los hace la persona; el agente se detiene y espera.
+
+## Pruebas sin celular
+
+```bash
+# Worker y persona (72 verificaciones)
+cd puente && npm install && cd ../token-worker && npm install && npm run prueba
+
+# App en la Mac (Java 162 pasan, 0 fallan; Node 45 pasan, 5 fallan)
+apps/voiceagent/pruebas/correr.sh
+```
+
+Los 5 fallos de Node son verificaciones de la versión original que no se actualizaron tras el modo raíz; fallan igual
+en el código original. No están corregidos en esta copia.
+
+## Notas honestas
+
+- Las rutas de audio con root (nombres de mezcladores y números de PCM) son las del **Galaxy A72 (Qualcomm)**. Otro
+  celular puede requerir ajustar `RaizUtil.java`, `SumideroRaiz.java` y `FuenteRaiz.java`.
+- Los scripts están pensados para **macOS** con Homebrew.
+- En este entorno **no se compiló el APK**: no hay Android SDK. Las pruebas son las de Java y Node descritas arriba.
+
+## Uso responsable y documentación
+
+- [USO_RESPONSABLE.md](USO_RESPONSABLE.md): reglas de uso. Son condiciones de la licencia.
+- [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): cómo funciona la app, el Worker y el audio.
+- [docs/PROBLEMAS_Y_SOLUCIONES.md](docs/PROBLEMAS_Y_SOLUCIONES.md): problemas reales y su arreglo.
+- [docs/BOOT_RECOVERY.md](docs/BOOT_RECOVERY.md): si el celular no arranca después del root.
+- [docs/CAMBIOS.md](docs/CAMBIOS.md): qué cambió respecto al original.
+
+## Personaliza a Aria
+
+Edita la sección **«TU CONFIGURACIÓN»** de [`puente/lib/persona.mjs`](puente/lib/persona.mjs) y luego, en `token-worker/`:
+`npm run genera-setup && npx wrangler deploy`. El celular no se toca: la persona viaja dentro de cada token.
+
+## Licencia y créditos
+
+**Licencia LicenseRef-Agente-Isabella-1.0**: atribución obligatoria, uso no comercial y uso responsable. Ver [LICENSE](LICENSE).
+
+Si usas, compartes o publicas este proyecto, da crédito:
+
+> **Agente Isabella — creado por David Ruiz Duarte (viajatech)** · <https://viajatech.com> · <https://github.com/viajatech/agente-isabella>
+
+Sin garantía: rootear y flashear puede borrar tus datos o dañar tu equipo. Los nombres de terceros (Magisk, Gemini,
+Cloudflare, Android) pertenecen a sus dueños y se mencionan solo como referencia.
 
 <details>
 <summary><b>English summary</b></summary>
 
-**Android Voice Agent** turns a rooted Android phone (Android 14+) into an AI voice assistant that places **real phone
-calls** over your own SIM, powered by **Google Gemini Live** (voice "Zephyr"). Audio is injected digitally into the
-call through the Qualcomm audio mixers via Magisk root (`tinyplay`/`tinycap`), so there's no echo and no speakerphone.
-Your Gemini API key never touches the phone: a free **Cloudflare Worker** stores it and mints single-use ephemeral
-tokens. The app is built **without Gradle or Android Studio** (aapt2 → javac → d8 → apksigner) on macOS.
-Clone it, open your AI coding agent and say: *"Read AGENTS.md and guide me step by step."* Bring your own keys.
-Non-commercial use with mandatory attribution to **David Ruiz Duarte (viajatech)**; misuse revokes the license.
-Tested on a Samsung Galaxy A72 (Snapdragon); other phones may need mixer adaptation (see `docs/ARQUITECTURA.md`).
+Android Voice Agent is a derivative, modified work of «Agente Isabella» by David Ruiz Duarte (viajatech). It turns a
+rooted Android 14+ phone into an AI voice assistant that places calls over your own SIM, using Google Gemini Live.
+Gemini keys stay on a Cloudflare Worker, which issues single-use ephemeral tokens. Non-commercial use only, with
+mandatory attribution to David Ruiz Duarte (viajatech). This is an independent project, not endorsed by viajatech.
+Tested on a Samsung Galaxy A72 (Qualcomm). See [LICENSE](LICENSE), [NOTICE](NOTICE) and [docs/CAMBIOS.md](docs/CAMBIOS.md).
 
-Watch it in action: <https://www.youtube.com/shorts/oSUbPbwd6TY>
-
-Keywords: AI phone call agent, Gemini Live Android, AI voice assistant phone calls, Magisk root audio injection,
-VoLTE AI caller, Android without Gradle, Cloudflare Worker ephemeral tokens, vibe coding.
 </details>
