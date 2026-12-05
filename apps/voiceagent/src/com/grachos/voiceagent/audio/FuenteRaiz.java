@@ -44,7 +44,7 @@ public final class FuenteRaiz implements FuenteAudio {
             estado = 0;
             return;
         }
-        RaizUtil.setMixer(RaizUtil.MIXER_DN, 0);
+        RaizUtil.setMixer(PerfilAudio.activo().mixerDn, 0);
         estado = ESTADO_LISTO;
     }
 
@@ -59,9 +59,9 @@ public final class FuenteRaiz implements FuenteAudio {
         try {
             // timeout 180: fusible defensivo; si tinycap sigue vivo tras 3 min (p.ej. porque -T 7200 no se respetó)
             // el timeout lo mata y libera el PCM 0,23 para la próxima captura.
-            String cmd =
-                "tinymix '" + RaizUtil.MIXER_DN.replace("'", "'\\''") + "' 1"
-                + " && exec timeout 180 tinycap '" + fifo + "' -D 0 -d 23 -c 1 -r " + rate + " -b 16 -T 7200";
+            PerfilAudio perfil = PerfilAudio.activo();
+            String cmd = RaizUtil.prefijoAbrir() + PerfilAudio.cmdMixer(perfil.mixerDn, "1")
+                + " && exec timeout 180 tinycap '" + fifo + "' -D " + perfil.tarjeta + " -d " + perfil.pcmDn + " -c 1 -r " + rate + " -b 16 -T 7200";
             proceso = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
             stderrDrain = RaizUtil.drenarAEntropia(proceso.getInputStream(), "tinycap: ");
 
@@ -142,7 +142,7 @@ public final class FuenteRaiz implements FuenteAudio {
             if (proceso.isAlive()) proceso.destroyForcibly();
             proceso = null;
         }
-        RaizUtil.setMixer(RaizUtil.MIXER_DN, 0);
+        RaizUtil.setMixer(PerfilAudio.activo().mixerDn, 0);
         try { new File(fifo).delete(); } catch (Exception ignorado) {}
         estado = 0;
     }

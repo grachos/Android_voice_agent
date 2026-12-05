@@ -19,7 +19,8 @@
 #     por una ruta más limpia que I-3).
 #
 # Uso:
-#   herramientas/llamadas/prueba_0r.sh [--forzar] [--rate 16000] [--wav archivo.wav]
+#   herramientas/llamadas/prueba_0r.sh [--forzar] [--rate 16000] [--wav archivo.wav] [--perfil perfil_audio.json]
+#     --perfil: usa los mezcladores, la tarjeta y los PCM de ese perfil (de descubrir_perfil_audio.sh) en vez de la autodetección.
 #     --forzar: salta el candado una-sola-mano (comun_llamadas.sh).
 #     --rate N: sample rate del WAV y la captura (16000 por omisión).
 #     --wav archivo.wav: usa un WAV existente en vez de generarlo.
@@ -39,12 +40,13 @@
 set -u
 source "$(dirname "$0")/comun_llamadas.sh"
 
-FORZAR=""; RATE=16000; WAV_ENTRADA=""
+FORZAR=""; RATE=16000; WAV_ENTRADA=""; PERFIL_JSON=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --forzar) FORZAR=--forzar ;;
         --rate) RATE="${2:-16000}"; shift ;;
         --wav) WAV_ENTRADA="${2:-}"; shift ;;
+        --perfil) PERFIL_JSON="${2:-}"; shift ;;
         *) echo "Opción desconocida: $1" >&2; exit 2 ;;
     esac
     shift
@@ -116,6 +118,22 @@ PCM_UPLINK="$(extraer_device 'MultiMedia2' 'playback' || extraer_device 'MultiMe
 PCM_BAJADA="$(extraer_device 'VOC_REC\|VoiceRec\|VOIP_REC' 'capture' || extraer_device 'VoLTE' 'capture' || true)"
 [ -n "${PCM_UP_OVERRIDE:-}" ] && PCM_UPLINK="$PCM_UP_OVERRIDE"
 [ -n "${PCM_DN_OVERRIDE:-}" ] && PCM_BAJADA="$PCM_DN_OVERRIDE"
+if [ -n "$PERFIL_JSON" ]; then   # el perfil manda sobre la autodetección
+    [ -f "$PERFIL_JSON" ] || alto "No existe el perfil $PERFIL_JSON"
+    PY="$(command -v python3 || command -v python)" || alto "Falta Python 3 para leer el perfil."
+    eval "$("$PY" -I - "$PERFIL_JSON" <<'PYEOF'
+import json, re, shlex, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+ctl = re.compile(r"[A-Za-z0-9 _.,:+()/-]{1,80}")
+for k in ("mixer_up", "mixer_dn"):
+    if not ctl.fullmatch(str(p.get(k, ""))): sys.exit("perfil inválido: " + k)
+for k in ("tarjeta", "pcm_up", "pcm_dn"):
+    if not (isinstance(p.get(k), int) and 0 <= p[k] <= 99): sys.exit("perfil inválido: " + k)
+print("PERFIL_UP=%s PERFIL_DN=%s PCM_UPLINK=%d PCM_BAJADA=%d DCARD=%d" % (shlex.quote(p["mixer_up"]), shlex.quote(p["mixer_dn"]), p["pcm_up"], p["pcm_dn"], p["tarjeta"]))
+PYEOF
+)" || alto "El perfil no es válido."
+    echo "  Perfil: $PERFIL_JSON" | tee -a "$D/marcas.txt"
+fi
 if [ -z "$PCM_UPLINK" ] || [ -z "$PCM_BAJADA" ]; then
     echo "⚠️  No pude auto-detectar los PCM devices. Mira $D/asound.txt y dime qué device" >&2
     echo "   corresponde a MultiMedia2/9 (playback, uplink) y a VOC_REC_* o similar (capture, bajada)." >&2
@@ -134,6 +152,7 @@ DOWNLINK_MIXER="$(grep -i 'MultiMedia9 Mixer.*VOC_REC_DL' "$D/mixers.txt" | head
 # Fallback: nombres literales de la documentación.
 UPLINK_MIXER="${UPLINK_MIXER:-Incall_Music Audio Mixer MultiMedia2}"
 DOWNLINK_MIXER="${DOWNLINK_MIXER:-MultiMedia9 Mixer VOC_REC_DL}"
+[ -n "$PERFIL_JSON" ] && { UPLINK_MIXER="$PERFIL_UP"; DOWNLINK_MIXER="$PERFIL_DN"; }
 echo "  Mixer uplink: «${UPLINK_MIXER}»" | tee -a "$D/marcas.txt"
 echo "  Mixer bajada: «${DOWNLINK_MIXER}»" | tee -a "$D/marcas.txt"
 
@@ -172,7 +191,7 @@ echo "$(hora_ms) tinymix «${DOWNLINK_MIXER}»=1 (bajada por mezclador)" | tee -
 $A shell "su -c \"tinymix '$DOWNLINK_MIXER' 1\"" 2>&1 | tee -a "$D/marcas.txt"
 # tinycap: 5 s a 16 kHz mono. -D 0 = card 0 (los Qualcomm en A72 son card 0).
 # Si tu config requiere otro, ajusta DCARD.
-DCARD="${DCARD:-0}"
+DCARD="${DCARD:-0}"   # con --perfil ya viene de la tarjeta del perfil
 echo "$(hora_ms) tinycap -> $BAJADA_CEL (card $DCARD, pcm $PCM_BAJADA, 16 kHz, 5 s)" | tee -a "$D/marcas.txt"
 $A shell "su -c 'tinycap $BAJADA_CEL -D $DCARD -d $PCM_BAJADA -c 1 -r $RATE -b 16 -t 5'" > "$D/tinycap.txt" 2>&1 &
 PID_CAP=$!

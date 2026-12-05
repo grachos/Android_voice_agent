@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Lado de la app, en la Mac: Tokens contra un Worker falso y SesionGemini + ClienteWebSocket contra mock-live.mjs. */
 public class PruebaMac {
     static int fallas = 0, pasan = 0;
+    static final Object QUITAR = new Object();
 
     static void comprueba(boolean ok, String que) {
         System.out.println((ok ? "PASA  " : "FALLA ") + que);
@@ -432,8 +433,10 @@ public class PruebaMac {
                     return new Editor() {
                         public Editor putString(String k, String v) { cambios.put(k, v); return this; }
                         public Editor putInt(String k, int v) { cambios.put(k, v); return this; }
-                        public void apply() { m.putAll(cambios); }
-                        public boolean commit() { m.putAll(cambios); return true; }
+                        public Editor remove(String k) { cambios.put(k, QUITAR); return this; }
+                        private void aplicar() { for (java.util.Map.Entry<String, Object> e : cambios.entrySet()) { if (e.getValue() == QUITAR) m.remove(e.getKey()); else m.put(e.getKey(), e.getValue()); } }
+                        public void apply() { aplicar(); }
+                        public boolean commit() { aplicar(); return true; }
                     };
                 }
             };
@@ -466,7 +469,38 @@ public class PruebaMac {
         comprueba(!Ajustes.guardarModo(c, "libre") && "flexible".equals(Ajustes.modo(c)), "un modo que no existe no se guarda ni borra el anterior");
         comprueba(Ajustes.normalizarModo("PERSONA").equals("persona") && Ajustes.normalizarModo("") == null && Ajustes.modoOPorDefecto(null).equals("servicios"),
                 "modos: persona, servicios y flexible; lo demás → servicios");
+        pruebaPerfilAudio(c);
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
+    }
+
+    /** Perfil de audio del modo raíz: valores de fábrica del A72, validación estricta (todo corre como root) y guardado. */
+    static void pruebaPerfilAudio(ContextoFalso c) {
+        com.grachos.voiceagent.audio.PerfilAudio a72 = com.grachos.voiceagent.audio.PerfilAudio.DEFECTO_A72;
+        comprueba(a72.mixerUp.equals("Incall_Music Audio Mixer MultiMedia2") && a72.mixerDn.equals("MultiMedia9 Mixer VOC_REC_DL")
+                && a72.tarjeta == 0 && a72.pcmUp == 1 && a72.pcmDn == 23, "perfil de fábrica = las rutas del A72 de siempre");
+        comprueba(Ajustes.perfilAudio(c) == a72, "sin perfil guardado se usa el del A72");
+        com.grachos.voiceagent.audio.PerfilAudio ida = com.grachos.voiceagent.audio.PerfilAudio.parse(a72.aJson());
+        comprueba(ida.aJson().equals(a72.aJson()) && ida.pcmDn == 23, "perfil: ida y vuelta por JSON sin cambios");
+        String[] malos = {
+            "{\"tarjeta\":0,\"pcm_up\":1,\"pcm_dn\":23,\"mixer_up\":\"a'b\",\"mixer_dn\":\"x\"}",
+            "{\"tarjeta\":0,\"pcm_up\":1,\"pcm_dn\":23,\"mixer_up\":\"a;reboot\",\"mixer_dn\":\"x\"}",
+            "{\"tarjeta\":0,\"pcm_up\":1,\"pcm_dn\":23,\"mixer_up\":\"a$(id)\",\"mixer_dn\":\"x\"}",
+            "{\"tarjeta\":0,\"pcm_up\":1,\"pcm_dn\":500,\"mixer_up\":\"a\",\"mixer_dn\":\"x\"}",
+            "{\"tarjeta\":0,\"pcm_up\":1,\"pcm_dn\":23,\"mixer_up\":\"a\",\"mixer_dn\":\"x\",\"abrir\":[\"ctl=1;2\"]}",
+            "no es json", ""};
+        int rechazados = 0;
+        for (String m : malos) { try { com.grachos.voiceagent.audio.PerfilAudio.parse(m); } catch (IllegalArgumentException e) { rechazados++; } }
+        comprueba(rechazados == malos.length, "perfil: rechaza comillas, «;», «$(…)», PCM 500, extras raros, no-JSON y vacío (" + rechazados + "/" + malos.length + ")");
+        String otro = "{\"nombre\":\"Otro\",\"tarjeta\":1,\"pcm_up\":2,\"pcm_dn\":9,\"mixer_up\":\"Mixer Subida\",\"mixer_dn\":\"Mixer Bajada\","
+                + "\"abrir\":[\"Control extra=1\"],\"cerrar\":[\"Control extra=0\"],\"verificado\":false,\"fuente\":\"prueba\"}";
+        comprueba(Ajustes.guardarPerfilAudio(c, otro) && Ajustes.perfilAudio(c).pcmDn == 9 && !Ajustes.perfilAudio(c).verificado,
+                "perfil: se guarda y se recupera (sin verificar)");
+        boolean rechazo = false;
+        try { Ajustes.guardarPerfilAudio(c, malos[0]); } catch (IllegalArgumentException e) { rechazo = true; }
+        comprueba(rechazo && Ajustes.perfilAudio(c).pcmDn == 9, "perfil: uno inválido no pisa el guardado");
+        comprueba(com.grachos.voiceagent.audio.PerfilAudio.cmdExtras(Ajustes.perfilAudio(c).abrir).equals("tinymix 'Control extra' '1'"),
+                "perfil: los extras salen como comando tinymix entre comillas simples");
+        comprueba(Ajustes.borrarPerfilAudio(c) && Ajustes.perfilAudio(c) == a72, "perfil: borrar vuelve al A72");
     }
 
     /** Fusible l: el tope de timbre se arma una vez, STATE_ACTIVE lo apaga y lo de otra llamada no dispara. */

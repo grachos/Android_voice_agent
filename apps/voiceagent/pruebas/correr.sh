@@ -11,5 +11,11 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 APP="$AQUI/../src/com/grachos/voiceagent"
 T="$(mktemp -d "${TMPDIR:-/tmp}/voiceagent-pruebas.XXXXXX")"
-javac -encoding UTF-8 -d "$T" $(find "$AQUI/src" -name '*.java') "$APP/SesionGemini.java" "$APP/ClienteWebSocket.java" "$APP/Tokens.java" "$APP/ArchivoSecreto.java" "$APP/Ajustes.java" "$APP/TopeTimbre.java" "$APP/Ruta.java" "$APP/Confirmacion.java" "$APP/MarcasLatencia.java" "$APP/HuecoServidor.java" "$APP/Wav.java" "$APP/Grabacion.java"
+javac -encoding UTF-8 -d "$T" $(find "$AQUI/src" -name '*.java') "$APP/SesionGemini.java" "$APP/ClienteWebSocket.java" "$APP/Tokens.java" "$APP/ArchivoSecreto.java" "$APP/Ajustes.java" "$APP/TopeTimbre.java" "$APP/Ruta.java" "$APP/Confirmacion.java" "$APP/MarcasLatencia.java" "$APP/HuecoServidor.java" "$APP/Wav.java" "$APP/Grabacion.java" "$APP/audio/PerfilAudio.java"
 node "$AQUI/correr_arnes.mjs" "${1:-7399}" "${2:-8798}" "$T"
+# El lector de generar_perfil_audio.py contra datos SINTÉTICOS (no vienen de un celular): debe dar las rutas del A72.
+if python3 -I "$AQUI/../../../herramientas/llamadas/generar_perfil_audio.py" --dir "$AQUI/datos/sintetico_a72" | grep -q '"pcm_dn": 23'; then
+    echo "PASA  generar_perfil_audio.py: los datos sintéticos dan el perfil del A72"
+else
+    echo "FALLA generar_perfil_audio.py: los datos sintéticos no dieron el perfil del A72"
+fi

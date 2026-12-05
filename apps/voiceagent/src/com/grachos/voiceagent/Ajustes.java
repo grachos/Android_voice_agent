@@ -6,6 +6,8 @@ package com.grachos.voiceagent;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.grachos.voiceagent.audio.PerfilAudio;
+
 /**
  * Ajustes que sobreviven entre llamadas (el servicio muere al colgar): la URL del Worker de tokens, el
  * techo por llamada, el tope de timbre y el modo del preámbulo de Aria. Solo `--es cmd config` los
@@ -17,6 +19,7 @@ final class Ajustes {
     private static final String CLAVE_MAXMIN = "max_min";
     private static final String CLAVE_MAXTIMBRE = "max_timbre_s";
     private static final String CLAVE_MODO = "modo";
+    private static final String CLAVE_PERFIL_AUDIO = "perfil_audio";
     static final int MAXMIN_DEFECTO = 3, MAXMIN_TOPE = 5;
     // Tope de timbre (ruta InCallService): de 5 a 60 s, contado desde DIALING. En la llamada 1, ALERTING llegó 4.7 s
     // después de marcar: con 20 s desde DIALING suenan unos 15 s (lo que `llamar.sh --timbre 15` quería). El buzón de
@@ -91,6 +94,24 @@ final class Ajustes {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Perfil de audio del modo raíz guardado; el del A72 si no hay uno o no pasa la validación. */
+    static PerfilAudio perfilAudio(Context ctx) {
+        String json = prefs(ctx).getString(CLAVE_PERFIL_AUDIO, "");
+        if (json.isEmpty()) return PerfilAudio.DEFECTO_A72;
+        try { return PerfilAudio.parse(json); } catch (IllegalArgumentException e) { return PerfilAudio.DEFECTO_A72; }
+    }
+
+    /** Valida y guarda el perfil (JSON). Lanza IllegalArgumentException con el motivo si no es válido. */
+    static boolean guardarPerfilAudio(Context ctx, String json) {
+        PerfilAudio p = PerfilAudio.parse(json);
+        return prefs(ctx).edit().putString(CLAVE_PERFIL_AUDIO, p.aJson()).commit();
+    }
+
+    /** Vuelve al perfil de fábrica (A72). */
+    static boolean borrarPerfilAudio(Context ctx) {
+        return prefs(ctx).edit().remove(CLAVE_PERFIL_AUDIO).commit();
     }
 
     private static SharedPreferences prefs(Context ctx) {

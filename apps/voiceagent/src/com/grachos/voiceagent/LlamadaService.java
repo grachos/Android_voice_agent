@@ -41,6 +41,7 @@ import android.telephony.TelephonyManager;
 import com.grachos.voiceagent.audio.FuenteAudio;
 import com.grachos.voiceagent.audio.FuenteNativa;
 import com.grachos.voiceagent.audio.FuenteRaiz;
+import com.grachos.voiceagent.audio.PerfilAudio;
 import com.grachos.voiceagent.audio.RaizUtil;
 import com.grachos.voiceagent.audio.SumideroAudio;
 import com.grachos.voiceagent.audio.SumideroNativo;
@@ -106,7 +107,7 @@ public class LlamadaService extends Service {
     private static final int ID_NOTIFICACION = 7;
 
     // Claves de los extras de los intents de control.
-    static final String EXTRA_CMD = "cmd";       // llamar | solo_marcar | persona | colgar | tono | tono_sostenido | parar_tono | tts | grabar | config | importar_secreto | estado
+    static final String EXTRA_CMD = "cmd";       // llamar | solo_marcar | persona | colgar | tono | tono_sostenido | parar_tono | tts | grabar | config | importar_secreto | importar_perfil_audio | estado
     static final String EXTRA_NUMERO = "numero";
     static final String EXTRA_TOKEN = "token";    // token efímero de Gemini (NUNCA se registra)
     static final String EXTRA_WORKER = "worker";  // URL del Worker que acuña el token
@@ -162,6 +163,7 @@ public class LlamadaService extends Service {
     private volatile boolean vioOffhook;        // ¿la línea ya pasó por OFFHOOK? (ignora el IDLE inicial del callback)
     private volatile long tOffhookMs;           // primer OFFHOOK de la saliente (≈ DIALING): respaldo del tope de timbre
     private String secretoPrueba = "";          // modo prueba: el del Worker local (falso); nunca se guarda
+    static final String ARCHIVO_PERFIL_AUDIO = "perfil_audio.json"; // importar_perfil_audio: lo deja configurar_app por adb push
     static final String ARCHIVO_SECRETO = "secreto.txt"; // importar_secreto: lo deja la Mac por tubería adb
     private boolean altavozPedido;              // ponerAltavoz pidió el altavoz al sistema: se suelta al terminar
     private String modoPreambulo = Ajustes.MODO_DEFECTO; // --es modo (lo guardado por config, o el de esta orden)
@@ -355,6 +357,9 @@ public class LlamadaService extends Service {
             case "importar_secreto":
                 importarSecreto();
                 break;
+            case "importar_perfil_audio":
+                importarPerfilAudio(intent);
+                break;
             case "config":
                 aplicarConfig(intent, true);
                 Bitacora.log("Guardado para las siguientes llamadas: worker=" + (Ajustes.worker(this).isEmpty() ? "ninguno" : Ajustes.worker(this))
@@ -367,6 +372,7 @@ public class LlamadaService extends Service {
                         + " modo_prueba=" + (modoPrueba ? "sí" : "no"));
                 break;
             default:
+                Bitacora.log("Perfil de audio raíz: " + Ajustes.perfilAudio(this).resumen());
                 Bitacora.log("Estado: modo=" + modo + " llamada=" + estadoLlamada
                         + " · sesión " + (sesion != null && sesion.estaLista() ? "lista" : "no")
                         + " · captura " + (capturando ? "sí" : "no") + " · reproducción " + (reproduciendo ? "sí" : "no"));
@@ -442,6 +448,8 @@ public class LlamadaService extends Service {
         if (intent.hasExtra(EXTRA_RAIZ)) {
             boolean pedido = "1".equals(valor(intent.getStringExtra(EXTRA_RAIZ)));
             if (pedido) {
+                PerfilAudio.activar(Ajustes.perfilAudio(this));
+                Bitacora.log("Perfil de audio raíz: " + PerfilAudio.activo().resumen());
                 if (RaizUtil.sondearRaiz()) {
                     rutaRaiz = true;
                     Bitacora.log("Modo RAÍZ activo: la captura y la reproducción usan su+tinymix+tinyplay/tinycap (ruta I-3 real).");
@@ -611,6 +619,32 @@ public class LlamadaService extends Service {
             Bitacora.log("secreto importado (" + secreto.getBytes(java.nio.charset.StandardCharsets.UTF_8).length + " bytes)");
         }
         if (!limpio) Bitacora.log("No pude limpiar " + ARCHIVO_SECRETO + "; límpialo desde la Mac (README, «Secreto del aparato»).");
+    }
+
+    /** Importa el perfil de audio: «--es perfil_audio defecto» vuelve al A72; si no, lee perfil_audio.json (lo deja adb push). */
+    private void importarPerfilAudio(Intent intent) {
+        if (intent != null && "defecto".equals(intent.getStringExtra("perfil_audio"))) {
+            Bitacora.log(Ajustes.borrarPerfilAudio(this) ? "Perfil de audio: vuelve al del A72 de fábrica." : "No pude volver al perfil de fábrica.");
+            return;
+        }
+        File dir = getExternalFilesDir(null);
+        File f = dir != null ? new File(dir, ARCHIVO_PERFIL_AUDIO) : null;
+        if (f == null || !f.isFile() || f.length() == 0) {
+            Bitacora.log("No hay " + ARCHIVO_PERFIL_AUDIO + " (o está vacío) en la carpeta de la app.");
+            return;
+        }
+        long largo = f.length();
+        String json = ArchivoSecreto.leer(f);
+        try {
+            if (json == null) throw new IllegalArgumentException("no pude leerlo (¿mide más de " + ArchivoSecreto.MAXIMO_BYTES + " bytes?)");
+            boolean ok = Ajustes.guardarPerfilAudio(this, json);
+            Bitacora.log(ok ? "Perfil de audio guardado: " + Ajustes.perfilAudio(this).resumen() : "No pude guardar el perfil de audio.");
+        } catch (IllegalArgumentException e) {
+            Bitacora.log("Perfil de audio RECHAZADO (sigue el anterior): " + e.getMessage());
+        }
+        if (!(ArchivoSecreto.sobrescribirConCeros(f, largo) & ArchivoSecreto.vaciar(f))) {
+            Bitacora.log("No pude vaciar " + ARCHIVO_PERFIL_AUDIO + "; déjalo así, no contiene secretos.");
+        }
     }
 
     @Override

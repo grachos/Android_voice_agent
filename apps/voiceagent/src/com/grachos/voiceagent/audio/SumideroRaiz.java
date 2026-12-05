@@ -94,9 +94,9 @@ public final class SumideroRaiz implements SumideroAudio {
             // muere solo a los 10 min (techo del Live API) y no queda zombie bloqueando
             // el PCM 0,1 para la próxima llamada. En cierre ordenado `cerrar()` manda
             // destroy()/destroyForcibly() mucho antes; este fusible es sólo para crashes.
-            String cmd =
-                "tinymix '" + RaizUtil.MIXER_UP.replace("'", "'\\''") + "' 1"
-                + " && exec timeout 600 tinyplay /dev/stdin -D 0 -d 1";
+            PerfilAudio perfil = PerfilAudio.activo();
+            String cmd = RaizUtil.prefijoAbrir() + PerfilAudio.cmdMixer(perfil.mixerUp, "1")
+                + " && exec timeout 600 tinyplay /dev/stdin -D " + perfil.tarjeta + " -d " + perfil.pcmUp;
             proceso = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
             stderrDrain = RaizUtil.drenarAEntropia(proceso.getInputStream(), "tinyplay: ");
 
@@ -271,7 +271,7 @@ public final class SumideroRaiz implements SumideroAudio {
             if (proceso.isAlive()) proceso.destroyForcibly();
             proceso = null;
         }
-        RaizUtil.setMixer(RaizUtil.MIXER_UP, 0);
+        RaizUtil.setMixer(PerfilAudio.activo().mixerUp, 0);
         estado = 0;
     }
 

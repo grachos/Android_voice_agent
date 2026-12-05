@@ -50,6 +50,17 @@ sleep 2
 TAM="$($A shell stat -c %s /sdcard/Android/data/$P/files/secreto.txt 2>/dev/null | tr -d '\r' || echo '?')"
 [ "$TAM" = "0" ] && echo "✓ Secreto importado (el archivo quedó en 0 bytes)." || echo "⚠️  Revisa la bitácora: adb logcat -d -s VoiceAgent | tail"
 
+# Perfil de audio del modo raíz (PERFIL_AUDIO=ruta del .json en mi_config.env; vacío = no se toca el de la app).
+if [ -n "${PERFIL_AUDIO:-}" ]; then
+    [ -f "$PERFIL_AUDIO" ] || { echo "No existe PERFIL_AUDIO=$PERFIL_AUDIO" >&2; exit 1; }
+    echo "→ Importando el perfil de audio a la app…"
+    $A push "$PERFIL_AUDIO" /sdcard/Android/data/$P/files/perfil_audio.json >/dev/null
+    $A shell am start-foreground-service -n $S --es cmd importar_perfil_audio >/dev/null
+    sleep 2
+    TAMP="$($A shell stat -c %s /sdcard/Android/data/$P/files/perfil_audio.json 2>/dev/null | tr -d '\r' || echo '?')"
+    [ "$TAMP" = "0" ] && echo "✓ Perfil de audio importado (revisa la bitácora: debe decir «Perfil de audio guardado»)." || echo "⚠️  Revisa la bitácora: adb logcat -d -s VoiceAgent | tail"
+fi
+
 $A shell am start-foreground-service -n $S --es cmd config --es tokenurl "$WORKER_URL" \
     --es maxmin "${TECHO_MIN:-3}" --es max_timbre_s 20 --es modo "${MODO:-servicios}" >/dev/null
 $A shell appops set $P MANAGE_ONGOING_CALLS allow

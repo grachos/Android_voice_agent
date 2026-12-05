@@ -1,0 +1,4 @@
+12	BOOL	2	Some Other Control   Off Off
+361	BOOL	2	Incall_Music Audio Mixer MultiMedia2   Off Off
+402	BOOL	2	MultiMedia9 Mixer VOC_REC_DL   Off Off
+403	BOOL	2	MultiMedia9 Mixer VOC_REC_UL   Off Off

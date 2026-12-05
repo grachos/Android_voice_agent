@@ -14,8 +14,9 @@ import java.util.concurrent.TimeUnit;
  * y sondear que el modo raíz es viable (binarios + mixers presentes).
  */
 public final class RaizUtil {
-    public static final String MIXER_UP = "Incall_Music Audio Mixer MultiMedia2";
-    public static final String MIXER_DN = "MultiMedia9 Mixer VOC_REC_DL";
+    /** Mezcladores del A72, solo como valor de fábrica; los que se usan son los del PerfilAudio activo. */
+    public static final String MIXER_UP = PerfilAudio.DEFECTO_A72.mixerUp;
+    public static final String MIXER_DN = PerfilAudio.DEFECTO_A72.mixerDn;
 
     private RaizUtil() {}
 
@@ -50,44 +51,40 @@ public final class RaizUtil {
         return rc == 0;
     }
 
-    /** Cierra ambos mixers; defensa de profundidad frente a crashes previos. */
+    /** Cierra ambos mixers y los extras del perfil activo; defensa de profundidad frente a crashes previos. */
     public static void cerrarAmbosMixers() {
-        setMixer(MIXER_UP, 0);
-        setMixer(MIXER_DN, 0);
+        PerfilAudio p = PerfilAudio.activo();
+        setMixer(p.mixerUp, 0);
+        setMixer(p.mixerDn, 0);
+        if (!p.cerrar.isEmpty()) suSync(PerfilAudio.cmdExtras(p.cerrar));
+    }
+
+    /** Pone los extras de «abrir» del perfil (nada si no tiene). Devuelve el prefijo `a && b && ` para el comando. */
+    public static String prefijoAbrir() {
+        PerfilAudio p = PerfilAudio.activo();
+        return p.abrir.isEmpty() ? "" : PerfilAudio.cmdExtras(p.abrir) + " && ";
     }
 
     /**
      * Sonda que valida que el modo raíz es viable AQUÍ Y AHORA:
      *  - su funciona (uid 0)
-     *  - tinymix, tinyplay y tinycap existen
-     *  - los dos mixers de la ruta I-3 están presentes en la lista de controles
+     *  - tinymix, tinyplay y tinycap existen (en /system/bin o /vendor/bin)
+     *  - los dos mixers del perfil activo están presentes en la lista de controles
      */
     public static boolean sondearRaiz() {
-        if (suSync("test -x /system/bin/tinymix -a -x /system/bin/tinyplay -a -x /system/bin/tinycap") != 0) {
+        PerfilAudio p = PerfilAudio.activo();
+        String bins = "for b in tinymix tinyplay tinycap; do [ -x /system/bin/$b ] || [ -x /vendor/bin/$b ] || exit 1; done";
+        if (suSync(bins) != 0) {
             Bitacora.log("RaizUtil: faltan binarios tinymix/tinyplay/tinycap");
             return false;
         }
-        try {
-            Process p = new ProcessBuilder("su", "-c",
-                    "tinymix | grep -c -E \"'" + MIXER_UP + "'|'" + MIXER_DN + "'|"
-                    + MIXER_UP + "|" + MIXER_DN + "\"").start();
-            StringBuilder salida = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String ln;
-                while ((ln = br.readLine()) != null) salida.append(ln.trim());
-            }
-            p.waitFor(5, TimeUnit.SECONDS);
-            int n = 0;
-            try { n = Integer.parseInt(salida.toString().trim()); } catch (NumberFormatException ignorado) {}
-            if (n < 2) {
-                Bitacora.log("RaizUtil: no veo los dos mixers I-3 (" + MIXER_UP + ", " + MIXER_DN + ") · hits=" + n);
-                return false;
-            }
-            return true;
-        } catch (Exception e) {
-            Bitacora.log("RaizUtil: sondearRaiz falló: " + e.getMessage());
+        String lista = "L=$( (tinymix; tinymix contents) 2>/dev/null )";
+        String busca = "echo \"$L\" | grep -F -q -- '" + p.mixerUp + "' && echo \"$L\" | grep -F -q -- '" + p.mixerDn + "'";
+        if (suSync(lista + "; " + busca) != 0) {
+            Bitacora.log("RaizUtil: no veo los mixers del perfil (" + p.mixerUp + ", " + p.mixerDn + ")");
             return false;
         }
+        return true;
     }
 
     /** Lanza un hilo daemon que drena un InputStream (típicamente stderr) a Bitácora con un prefijo. */

@@ -1,0 +1,1 @@
+DATOS SINTÉTICOS escritos a mano para probar el lector de generar_perfil_audio.py; NO salen de un celular real.

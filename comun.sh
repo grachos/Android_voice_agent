@@ -45,7 +45,7 @@ ruta_sdk() {
         pre="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
         echo "$pre/share/android-commandlinetools"
     else
-        echo "$HOME/Android/Sdk"
+        if [ -d "$HOME/Android/Sdk" ] || [ ! -d /opt/android-sdk ]; then echo "$HOME/Android/Sdk"; else echo /opt/android-sdk; fi
     fi
 }
 
