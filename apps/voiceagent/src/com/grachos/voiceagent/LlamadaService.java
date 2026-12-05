@@ -224,6 +224,7 @@ public class LlamadaService extends Service {
     private volatile boolean intentoCerrado;        // la llamada que lanzó la campaña ya terminó (contestada o no)
     private volatile String resultadoIntento = "";  // contestada | no_contesto | fallo | cancelado
     private volatile boolean errorDeConexion;       // el intento falló porque no hay ADB local / ayudante: no tiene sentido seguir
+    private volatile boolean waDesdeCero;           // campaña: antes de cada llamada se cierra WhatsApp (queda en un estado limpio y vuelve a salir el botón «Llamar»)
     private volatile boolean marcandoWa;           // «llamar_whatsapp» está marcando o esperando que contesten
     private volatile boolean cancelaMarcaWa;        // llegó «colgar» mientras se marcaba
     private volatile boolean waMarcadaPorMi;        // la llamada de WhatsApp la marcó esta app: al terminar se cuelga
@@ -378,6 +379,7 @@ public class LlamadaService extends Service {
                 }
                 marcandoWa = true;
                 cancelaMarcaWa = false;
+                waDesdeCero = false;
                 new Thread(() -> marcarWhatsapp(digitos), "marca-whatsapp").start();
                 break;
             case "campana":
@@ -2262,8 +2264,13 @@ public class LlamadaService extends Service {
         try {
             Bitacora.log("WhatsApp: marcando a " + digitos.substring(0, Math.min(4, digitos.length())) + "… (la pantalla debe estar encendida y desbloqueada).");
             shellLocal("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
+            if (waDesdeCero) {
+                Bitacora.log("WhatsApp: lo cierro y lo vuelvo a abrir para que el chat salga limpio.");
+                shellLocal("am force-stop com.whatsapp");
+                Thread.sleep(2000);
+            }
             shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
-            UiWhatsapp.Nodo llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, 12000);
+            UiWhatsapp.Nodo llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, waDesdeCero ? 25000 : 12000);
             if (llamar == null) { falloMarcaWa("no encontré el botón «Llamar» del chat"); return; }
             tocarWa(llamar);
             UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 100, 700, 5000);
@@ -2995,6 +3002,7 @@ public class LlamadaService extends Service {
                     ayudanteVoip = true;
                     marcandoWa = true;
                     cancelaMarcaWa = false;
+                    waDesdeCero = true;
                     new Thread(() -> marcarWhatsapp(it.numero), "marca-whatsapp").start();
                 } else {
                     iniciar(MODO_LLAMAR);
