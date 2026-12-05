@@ -13,7 +13,7 @@ if (-not (Test-Path $jar)) { throw "Falta $jar" }
 Adb -s $d shell "pkill -f '[s]ondeo.Ayudante'" 2>$null | Out-Null
 if ($Parar) { Write-Host '✓ Ayudante apagado.'; return }
 Adb -s $d push $jar /data/local/tmp/sondeo.jar | Out-Null
-Adb -s $d shell "CLASSPATH=/data/local/tmp/sondeo.jar nohup app_process /system/bin sondeo.Ayudante </dev/null >/data/local/tmp/ayudante.log 2>&1 &" | Out-Null
+Adb -s $d shell "CLASSPATH=/data/local/tmp/sondeo.jar setsid nohup app_process /system/bin sondeo.Ayudante </dev/null >/data/local/tmp/ayudante.log 2>&1 &" | Out-Null
 Start-Sleep -Seconds 2
 $log = (Adb -s $d shell cat /data/local/tmp/ayudante.log) -join "`n"
 if ($log -match 'escuchando') { Write-Host '✓ Ayudante sin root listo (127.0.0.1:47653). Ahora: llamar con --es ayudante 1 (ver README).' }

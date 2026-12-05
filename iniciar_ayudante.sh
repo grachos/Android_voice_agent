@@ -5,7 +5,7 @@
 #
 # Arranca en el cel el AYUDANTE SIN ROOT del audio de llamadas (herramientas/sondeo_llamada, clase sondeo.Ayudante).
 # Corre con los permisos de `adb shell` y le pasa a la app el audio de la llamada por 127.0.0.1. Sin root hay que repetirlo
-# cada vez que se reinicia el cel. Solo sube el .jar y lo arranca: no marca nada ni toca otra cosa.
+# cada vez que se reinicia el cel. Va con setsid: sin eso muere al desconectar el cable USB (medido en el A07). Solo sube el .jar y lo arranca: no marca nada ni toca otra cosa.
 # Uso: ./iniciar_ayudante.sh           (CEL=<serie> si hay dos cels; ./iniciar_ayudante.sh parar  para apagarlo)
 set -euo pipefail
 
@@ -21,7 +21,7 @@ $A shell "pkill -f '[s]ondeo.Ayudante'" >/dev/null 2>&1 || true
 if [ "${1:-}" = "parar" ]; then echo "✓ Ayudante apagado."; exit 0; fi
 
 $A push "$JAR" /data/local/tmp/sondeo.jar >/dev/null
-$A shell "CLASSPATH=/data/local/tmp/sondeo.jar nohup app_process /system/bin sondeo.Ayudante </dev/null >/data/local/tmp/ayudante.log 2>&1 &"
+$A shell "CLASSPATH=/data/local/tmp/sondeo.jar setsid nohup app_process /system/bin sondeo.Ayudante </dev/null >/data/local/tmp/ayudante.log 2>&1 &"
 sleep 2
 if $A shell cat /data/local/tmp/ayudante.log 2>/dev/null | grep -q "escuchando"; then
     echo "✓ Ayudante sin root listo (127.0.0.1:47653). Ahora: llamar con --es ayudante 1 (ver README)."
