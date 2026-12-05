@@ -40,10 +40,10 @@ export const MODELO_LIVE = "gemini-3.8-live";
 
 export const esExcluido = (modelo) => /extended-thinking/i.test(String(modelo ?? ""));
 
-/** VAD de una llamada: 250 ms de voz para confirmar un inicio y 600 ms de silencio para cerrar el turno. Las
+/** VAD de una llamada: 250 ms de voz para confirmar un inicio y 400 ms de silencio para cerrar el turno. Las
  *  sensibilidades se quedan como las tiene Google: con el inicio en LOW un «¿Bueno?» corto no se oye, y perder el
  *  saludo mata la llamada. Va dentro del token: el cel no la puede cambiar. */
-export const VAD_LLAMADA = Object.freeze({ prefixPaddingMs: 250, silenceDurationMs: 600 });
+export const VAD_LLAMADA = Object.freeze({ prefixPaddingMs: 250, silenceDurationMs: 400 });
 export const vadLlamada = (silencioMs) => ({ automaticActivityDetection: { ...VAD_LLAMADA, ...(silencioMs ? { silenceDurationMs: silencioMs } : {}) } });
 
 /** Modos de la llamada. La mecánica es la misma en los tres (función colgar, avisos de tiempo, despedida, dice que es
@@ -63,10 +63,10 @@ const quien = (idioma) =>
 /** La primera frase de Aria: SIEMPRE dice que es IA y que es una llamada de prueba (regla del proyecto). */
 export const SALUDO = {
   get es() {
-    return `Hola, buenas, habla Aria, ${quien("es")}. Soy una inteligencia artificial y esta es una llamada de prueba. ¿Me escuchas bien?`;
+    return `Hola, soy Aria, ${quien("es")}, y esta es una llamada de prueba. ¿Me escuchas?`;
   },
   get en() {
-    return `Hi, this is Aria, ${quien("en")}. I'm an artificial intelligence and this is a test call. Can you hear me well?`;
+    return `Hi, I'm Aria, ${quien("en")}, and this is a test call. Can you hear me?`;
   },
 };
 

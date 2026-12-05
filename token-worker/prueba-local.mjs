@@ -61,7 +61,7 @@ const BASE = `http://127.0.0.1:${PUERTO}`;
 const BASE_MOCK = `http://127.0.0.1:${PUERTO_MOCK}`;
 const MAIN = op.main ? path.resolve(op.main) : path.join(AQUI, "src/index.ts");
 const SETUP = JSON.parse(fs.readFileSync(path.join(path.dirname(MAIN), "setup.json"), "utf8"));
-const VAD = { automaticActivityDetection: { prefixPaddingMs: 250, silenceDurationMs: 600 } };
+const VAD = { automaticActivityDetection: { prefixPaddingMs: 250, silenceDurationMs: 400 } };
 const textoDe = (v) => String(v?.systemInstruction?.parts?.[0]?.text ?? "");
 /** El mismo sha256 que guarda el Gemini falso (stats.tokens[].hashPrompt) del prompt que le llegó. */
 const hashDe = (v) => createHash("sha256").update(textoDe(v)).digest("hex");
@@ -342,7 +342,7 @@ try {
     );
     revisa(tk[0]?.inicioPrompt === inicioPrompt("es") && tk[1]?.inicioPrompt === inicioPrompt("en") && tk[2]?.inicioPrompt === inicioPrompt("en"), "prompt en español, inglés e inglés, en ese orden", tk.map((t) => JSON.stringify(t.inicioPrompt)).join(" · "));
     revisa(tk.map((t) => t.dura).join() === "tres minutos,five minutes,two minutes", "cada prompt dice su max_min: tres minutos, five minutes, two minutes", tk.map((t) => t.dura).join(" · "));
-    revisa(tk.every((t) => JSON.stringify(t.vad) === JSON.stringify(VAD)), "la VAD de una llamada va amarrada: 250 ms y 600 ms, con las sensibilidades de Google", JSON.stringify(tk.map((t) => t.vad)));
+    revisa(tk.every((t) => JSON.stringify(t.vad) === JSON.stringify(VAD)), "la VAD de una llamada va amarrada: 250 ms y 400 ms, con las sensibilidades de Google", JSON.stringify(tk.map((t) => t.vad)));
     revisa(tk.every((t) => t.llaveLargo === LLAVE.length), "la llave falsa llega en x-goog-api-key", tk.map((t) => t.llaveLargo).join(","));
     const margen = tk.map((t) => Date.parse(t.expireTime) - Date.parse(t.newSessionExpireTime));
     revisa(margen.join() === "210000,330000,150000", "expireTime queda max_min + 30 s después de newSessionExpireTime: 210, 330 y 150 s", margen.join(","));

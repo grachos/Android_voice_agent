@@ -11,7 +11,7 @@
  *     conversación con guion: 1.ª voz → saludo · 2.ª → respuesta larga · 3.ª → corta · 4.ª → despedida + colgar
  *   - La voz se detecta por energía en realtimeInput.audio: voiceActivity ACTIVITY_START al empezar; con el silencio de
  *     fin de turno, {} + inputTranscription + ACTIVITY_END y la respuesta. El silencio es el del token, si lo acuñó este
- *     mock (600 ms en el de la llamada); si no, 800 ms, el que la guía da por omisión.
+ *     mock (400 ms en el de la llamada); si no, 800 ms, el que la guía da por omisión.
  *   - La respuesta llega en ráfaga, a unas 7 veces el tiempo real, en trozos de 0.32 s a 24 kHz, con {} intercalados y
  *     outputTranscription en algunos trozos; luego toolCall (si toca colgar) y generationComplete. turnComplete, con el
  *     usageMetadata, llega cuando terminaría de sonar. Si le hablan en ese lapso: ACTIVITY_START, interrupted y turnComplete.
@@ -48,7 +48,7 @@ const tono = (s, hz = 330) => {
   return b;
 };
 const GUION = [
-  { s: 1.2, texto: "Hola, buenas, habla Aria, una asistente de inteligencia artificial. Soy una inteligencia artificial y esta es una llamada de prueba. ¿Me escuchas bien?", oyo: "¿Bueno?" },
+  { s: 1.2, texto: "Hola, soy Aria, una asistente de inteligencia artificial, y esta es una llamada de prueba. ¿Me escuchas?", oyo: "¿Bueno?" },
   { s: 5, texto: "Android Voice Agent convierte un celular Android en una asistente de voz que hace llamadas.", oyo: "Cuéntame qué es Android Voice Agent." },
   { s: 1, texto: "Claro: hace sitios web y agentes de IA.", oyo: "¿Me lo dices más corto?" },
   { s: 0.8, texto: "¡Gracias por tu tiempo, hasta luego!", oyo: "Adiós.", colgar: true },
