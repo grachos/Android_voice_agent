@@ -45,6 +45,7 @@ public final class Sondeo {
         p("Android SDK " + android.os.Build.VERSION.SDK_INT + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " · uid " + android.os.Process.myUid());
         p("isPstnCallAudioInterceptable = " + invocar(am, "isPstnCallAudioInterceptable"));
+        p("modo de audio = " + invocar(am, "getMode") + " (0 normal, 1 timbrando, 2 en llamada de red, 3 en llamada de voz/VoIP; sin llamada activa sale 0)");
         if (modo.equals("tono")) tono(am, seg);
         else if (modo.equals("captura")) captura(am, seg);
         else if (!modo.equals("info")) p("Modo desconocido: " + modo + " (info | tono | captura)");
@@ -66,7 +67,12 @@ public final class Sondeo {
             }
             return "NO EXISTE el método " + metodo;
         } catch (InvocationTargetException e) {
-            return "FALLÓ: " + e.getCause();
+            Throwable c = e.getCause();
+            StringBuilder b = new StringBuilder("FALLÓ: " + c);
+            for (Throwable x = c.getCause(); x != null; x = x.getCause()) b.append(" ← ").append(x);
+            StackTraceElement[] st = c.getStackTrace();
+            for (int i = 0; i < Math.min(4, st.length); i++) b.append("\n    en ").append(st[i]);
+            return b.toString();
         } catch (Exception e) {
             return "FALLÓ: " + e;
         }
@@ -74,57 +80,68 @@ public final class Sondeo {
 
     /** Inyecta un tono de 1 kHz en la subida: la otra persona debe oír un pitido continuo. */
     static void tono(Object am, int seg) throws Exception {
-        AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build();
-        Object r = invocar(am, "getCallUplinkInjectionAudioTrack", f);
-        if (!(r instanceof AudioTrack)) { p("getCallUplinkInjectionAudioTrack → " + r); return; }
-        AudioTrack t = (AudioTrack) r;
-        p("AudioTrack creado: estado=" + t.getState() + " (1 = listo) · formato 48 kHz estéreo");
-        t.play();
-        p("play(): estado de reproducción=" + t.getPlayState() + " (3 = sonando). Habla el tono " + seg + " s: ¿lo oyes en tu otro teléfono?");
-        short[] bloque = new short[48000 * 2 / 10]; // 100 ms estéreo
-        long n = 0;
-        for (int i = 0; i < seg * 10; i++) {
-            for (int j = 0; j < bloque.length; j += 2, n++) {
-                short v = (short) (Math.sin(2 * Math.PI * 1000 * n / 48000.0) * 6000);
-                bloque[j] = v; bloque[j + 1] = v;
+        int[][] formatos = {{48000, 2}, {48000, 1}, {16000, 1}, {8000, 1}};
+        for (int[] fm : formatos) {
+            int hz = fm[0], canales = fm[1];
+            AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(hz)
+                    .setChannelMask(canales == 2 ? AudioFormat.CHANNEL_OUT_STEREO : AudioFormat.CHANNEL_OUT_MONO).build();
+            Object r = invocar(am, "getCallUplinkInjectionAudioTrack", f);
+            if (!(r instanceof AudioTrack)) { p("formato " + hz + " Hz x" + canales + " → " + r); continue; }
+            AudioTrack t = (AudioTrack) r;
+            p("AudioTrack creado: estado=" + t.getState() + " (1 = listo) · formato " + hz + " Hz x" + canales);
+            t.play();
+            p("play(): estado de reproducción=" + t.getPlayState() + " (3 = sonando). Suena " + seg + " s: ¿lo oyes en tu otro teléfono?");
+            short[] bloque = new short[hz * canales / 10]; // 100 ms
+            long n = 0;
+            for (int i = 0; i < seg * 10; i++) {
+                for (int j = 0; j < bloque.length; j += canales, n++) {
+                    short v = (short) (Math.sin(2 * Math.PI * 1000 * n / (double) hz) * 6000);
+                    for (int c = 0; c < canales; c++) bloque[j + c] = v;
+                }
+                int e = t.write(bloque, 0, bloque.length);
+                if (e < 0) { p("write devolvió error " + e); break; }
             }
-            int e = t.write(bloque, 0, bloque.length);
-            if (e < 0) { p("write devolvió error " + e); break; }
+            t.stop(); t.release();
+            p("Listo. Si la otra persona NO oyó el tono, la API respondió «éxito» pero este teléfono no deja pasar el audio.");
+            return;
         }
-        t.stop(); t.release();
-        p("Listo. Si la otra persona NO oyó el tono, la API respondió «éxito» pero este teléfono no deja pasar el audio.");
+        p("Ningún formato funcionó para la inyección.");
     }
 
-    /** Graba lo que dice la otra persona (16 kHz mono) y reporta el nivel. */
+    /** Graba lo que dice la otra persona y reporta el nivel. */
     static void captura(Object am, int seg) throws Exception {
-        AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
-        Object r = invocar(am, "getCallDownlinkExtractionAudioRecord", f);
-        if (!(r instanceof AudioRecord)) { p("getCallDownlinkExtractionAudioRecord → " + r); return; }
-        AudioRecord g = (AudioRecord) r;
-        p("AudioRecord creado: estado=" + g.getState() + " (1 = listo)");
-        g.startRecording();
-        p("grabando " + seg + " s: pídele a quien contesta que hable");
-        byte[] pcm = new byte[16000 * 2 * seg];
-        int leidos = 0;
-        while (leidos < pcm.length) {
-            int e = g.read(pcm, leidos, Math.min(3200, pcm.length - leidos));
-            if (e <= 0) { p("read devolvió " + e); break; }
-            leidos += e;
+        int[] tasas = {16000, 48000, 8000};
+        for (int hz : tasas) {
+            AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
+            Object r = invocar(am, "getCallDownlinkExtractionAudioRecord", f);
+            if (!(r instanceof AudioRecord)) { p("captura " + hz + " Hz mono → " + r); continue; }
+            AudioRecord g = (AudioRecord) r;
+            p("AudioRecord creado: estado=" + g.getState() + " (1 = listo) · " + hz + " Hz mono");
+            g.startRecording();
+            p("grabando " + seg + " s: pídele a quien contesta que hable");
+            byte[] pcm = new byte[hz * 2 * seg];
+            int leidos = 0;
+            while (leidos < pcm.length) {
+                int e = g.read(pcm, leidos, Math.min(3200, pcm.length - leidos));
+                if (e <= 0) { p("read devolvió " + e); break; }
+                leidos += e;
+            }
+            g.stop(); g.release();
+            long suma = 0; int pico = 0, ms = leidos / 2;
+            for (int i = 0; i + 1 < leidos; i += 2) {
+                int v = (short) ((pcm[i] & 0xff) | (pcm[i + 1] << 8));
+                suma += (long) v * v; pico = Math.max(pico, Math.abs(v));
+            }
+            double rms = ms == 0 ? 0 : Math.sqrt((double) suma / ms);
+            p(String.format("muestras=%d · RMS=%.0f · pico=%d (0 o casi 0 = silencio: no llega audio; voz típica: RMS 300–3000)", ms, rms, pico));
+            try (FileOutputStream o = new FileOutputStream("/data/local/tmp/bajada.wav")) {
+                o.write(cabeza(leidos, hz)); o.write(pcm, 0, leidos);
+            }
+            p("Guardado en /data/local/tmp/bajada.wav (bájalo con adb pull para oírlo).");
+            return;
         }
-        g.stop(); g.release();
-        long suma = 0; int pico = 0, ms = leidos / 2;
-        for (int i = 0; i + 1 < leidos; i += 2) {
-            int v = (short) ((pcm[i] & 0xff) | (pcm[i + 1] << 8));
-            suma += (long) v * v; pico = Math.max(pico, Math.abs(v));
-        }
-        double rms = ms == 0 ? 0 : Math.sqrt((double) suma / ms);
-        p(String.format("muestras=%d · RMS=%.0f · pico=%d (0 o casi 0 = silencio: no llega audio; voz típica: RMS 300–3000)", ms, rms, pico));
-        try (FileOutputStream o = new FileOutputStream("/data/local/tmp/bajada.wav")) {
-            o.write(cabeza(leidos, 16000)); o.write(pcm, 0, leidos);
-        }
-        p("Guardado en /data/local/tmp/bajada.wav (bájalo con adb pull para oírlo).");
+        p("Ningún formato funcionó para la captura.");
     }
 
     static byte[] cabeza(int datos, int hz) {
