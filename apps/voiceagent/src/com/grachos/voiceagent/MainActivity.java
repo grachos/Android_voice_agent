@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     private Button btnFuente, btnUso, btnConfirmar;
     private LinearLayout panelDiag;
     private RadioGroup selModo;
-    private CheckBox chkGrabar, chkSinBocina, chkRaiz;
+    private CheckBox chkGrabar, chkSinBocina, chkRaiz, chkAyudante;
     private EditText gananciaTts, preenfasis, ditherTts, softclipKnee, prefillMs, hpfHz;
     private LinearLayout panelAvanzado;
     private final int[] idsModo = new int[Ajustes.MODOS.length];
@@ -169,6 +169,20 @@ public class MainActivity extends Activity {
             cancelarConfirmacion("Cambiaste «Modo RAÍZ»: la confirmación se cancela; no marqué. Vuelve a empezar.");
         });
         t1.addView(chkRaiz);
+
+        // Sin root: el audio de la llamada pasa por el ayudante de «shell» (iniciar_ayudante.sh/.ps1, una vez tras cada
+        // reinicio del cel). Equivale a --es ayudante 1. Persiste como el Modo RAÍZ. Si están los dos, gana este.
+        chkAyudante = new CheckBox(this);
+        chkAyudante.setText("Modo SIN ROOT (ayudante de adb; ver iniciar_ayudante)");
+        chkAyudante.setTextColor(TEXTO);
+        chkAyudante.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkAyudante.setChecked(prefsUi.getBoolean("ui_ayudante_default", false));
+        chkAyudante.setSaveEnabled(false);
+        chkAyudante.setOnCheckedChangeListener((b, encendido) -> {
+            prefsUi.edit().putBoolean("ui_ayudante_default", encendido).apply();
+            cancelarConfirmacion("Cambiaste «Modo SIN ROOT»: la confirmación se cancela; no marqué. Vuelve a empezar.");
+        });
+        t1.addView(chkAyudante);
 
         // v7.3: palanca directa de volumen de la voz de Aria en ruta RAÍZ. Default 30 (×3.0) =
         // v6-exacto; subir a 45-60 (×4.5-×6.0) cuando el A55 reporta que suena bajito. Clamp del
@@ -390,6 +404,7 @@ public class MainActivity extends Activity {
             if (!w.isEmpty()) i.putExtra(LlamadaService.EXTRA_WORKER, w);
             if (grabaLaOrden(cmd)) i.putExtra(LlamadaService.EXTRA_GRABAR, "1");
             if (chkSinBocina.isChecked()) i.putExtra(LlamadaService.EXTRA_BOCINA, "0"); // 2.6: solo esta orden
+            if (chkAyudante.isChecked()) i.putExtra(LlamadaService.EXTRA_AYUDANTE, "1");  // sin root: gana sobre el Modo RAÍZ
             if (chkRaiz.isChecked()) i.putExtra(LlamadaService.EXTRA_RAIZ, "1");         // 2.7: ruta root (I-1/I-2/I-3), persiste en prefs
             // v7.3: palancas de calidad del TTS. Persisten en Tokens.PREFS para que David las
             // ajuste una vez y se queden; cada orden las lee y las manda al servicio. Ganancia_tts
