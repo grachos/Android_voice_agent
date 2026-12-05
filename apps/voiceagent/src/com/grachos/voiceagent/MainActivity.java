@@ -24,6 +24,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -95,16 +97,22 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(FONDO);
         getWindow().setNavigationBarColor(FONDO);
 
-        LinearLayout raiz = new LinearLayout(this);
-        raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setPadding(dp(18), dp(24), dp(18), dp(28));
-
-        texto(raiz, "Android Voice Agent", 28, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
-        texto(raiz, "El cel habla directo con Aria (Gemini Live), sin la Mac", 14, SUAVE);
-        texto(raiz, Huella.CREDITO, 12, SUAVE);
+        // Cuatro pestañas abajo (Llamar, Campaña, Ajustes, Bitácora); cada una es una página con sus tarjetas.
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.VERTICAL);
+        encabezado.setPadding(dp(18), dp(16), dp(18), dp(8));
+        texto(encabezado, "Android Voice Agent", 22, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        texto(encabezado, "Aria habla directo desde tu cel · " + Huella.CREDITO, 11, SUAVE);
+        paginas = new LinearLayout[4];
+        for (int k = 0; k < 4; k++) {
+            paginas[k] = new LinearLayout(this);
+            paginas[k].setOrientation(LinearLayout.VERTICAL);
+            paginas[k].setPadding(dp(18), dp(0), dp(18), dp(24));
+        }
+        final LinearLayout pLlamar = paginas[0], pCampana = paginas[1], pAjustes = paginas[2], pBitacora = paginas[3];
 
         // --- Llamada ---
-        LinearLayout t1 = tarjeta(raiz, "Llamada");
+        LinearLayout t1 = tarjeta(pLlamar, "Llamada");
         numero = campo(t1, "Número (tuyo o de alguien que aceptó)", "", InputType.TYPE_CLASS_PHONE);
         LinearLayout fila = filaHorizontal(t1);
         maxmin = campoEnFila(fila, "Techo (min)", "3", InputType.TYPE_CLASS_NUMBER, 1);
@@ -257,7 +265,7 @@ public class MainActivity extends Activity {
         btnConfirmar.setVisibility(View.GONE);
 
         // --- Campaña ---
-        LinearLayout tc = tarjeta(raiz, "Campaña: Excel o CSV + qué hará Aria en cada llamada");
+        LinearLayout tc = tarjeta(pCampana, "Campaña: Excel o CSV + qué hará Aria en cada llamada");
         texto(tc, "Carga un Excel (.xlsx) o CSV con una columna de teléfonos y las que quieras. En el prompt escribe {{columna}} para meter el dato de cada fila (ej. {{nombre}}). Aria llama una por una, solo a números que aceptaron recibir la llamada. Usa la casilla de WhatsApp de arriba para llamar por WhatsApp.", 12, SUAVE);
         promptCampana = campo(tc, "Prompt de cada llamada (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
                 prefsUi.getString("ui_campana_prompt", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -275,12 +283,12 @@ public class MainActivity extends Activity {
         });
 
         // --- Token ---
-        LinearLayout tt = tarjeta(raiz, "Token de Aria (la llave nunca va al cel)");
+        LinearLayout tt = tarjeta(pAjustes, "Token de Aria (la llave nunca va al cel)");
         token = campo(tt, "Token efímero (se pega o llega por adb; no se guarda)", "", InputType.TYPE_CLASS_TEXT);
         worker = campo(tt, "URL del Worker (opcional; acuña el token con el secreto del dispositivo)", "", InputType.TYPE_CLASS_TEXT);
 
         // --- Diagnóstico ---
-        LinearLayout t2 = tarjeta(raiz, "Diagnóstico (para la matriz del audio en llamada)");
+        LinearLayout t2 = tarjeta(pAjustes, "Diagnóstico (para la matriz del audio en llamada)");
         texto(t2, "Durante una llamada activa: ¿el interlocutor me oye?, ¿yo grabo lo que sale del altavoz?", 12, SUAVE);
         boton(t2, "Abrir diagnóstico", TARJETA_BOTON, v -> {
             boolean ver = panelDiag.getVisibility() != View.VISIBLE;
@@ -295,22 +303,60 @@ public class MainActivity extends Activity {
         boton(panelDiag, "Grabar 5 s del micrófono", TARJETA_BOTON, v -> enviar("grabar"));
 
         // --- Bitácora ---
-        LinearLayout t3 = tarjeta(raiz, "Bitácora");
+        LinearLayout t3 = tarjeta(pBitacora, "Bitácora");
         estadoPermisos = texto(t3, "", 12, SUAVE);
         bitacora = texto(t3, "Listo. Pon el token y toca «Aria sin llamada» para probar la voz antes de marcar.", 12, TEXTO);
         bitacora.setTypeface(Typeface.MONOSPACE);
         scrollBitacora = new ScrollView(this);
         t3.removeView(bitacora); // texto() ya lo agregó a t3; aquí va dentro del ScrollView
         scrollBitacora.addView(bitacora);
-        LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(260));
+        LinearLayout.LayoutParams lpB = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(420));
         lpB.topMargin = dp(8);
         t3.addView(scrollBitacora, lpB);
         boton(t3, "Limpiar pantalla", TARJETA_BOTON, v -> bitacora.setText(""));
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(FONDO);
-        scroll.addView(raiz);
-        setContentView(scroll);
+        // Páginas (cada una con su scroll) y la barra de pestañas con iconos.
+        FrameLayout cuerpo = new FrameLayout(this);
+        for (int k = 0; k < 4; k++) {
+            ScrollView sv = new ScrollView(this);
+            sv.addView(paginas[k]);
+            scrolls[k] = sv;
+            cuerpo.addView(sv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setBackgroundColor(TARJETA);
+        barra.setPadding(0, dp(6), 0, dp(6));
+        String[] nombres = {"Llamar", "Campaña", "Ajustes", "Bitácora"};
+        int[] iconos = {R.drawable.ic_tab_llamar, R.drawable.ic_tab_campana, R.drawable.ic_tab_ajustes, R.drawable.ic_tab_bitacora};
+        for (int k = 0; k < 4; k++) {
+            final int idx = k;
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(0, dp(4), 0, dp(4));
+            ImageView ic = new ImageView(this);
+            ic.setImageResource(iconos[k]);
+            tab.addView(ic, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            TextView tx = new TextView(this);
+            tx.setText(nombres[k]);
+            tx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            tx.setGravity(Gravity.CENTER);
+            tab.addView(tx);
+            tab.setOnClickListener(v -> mostrarPagina(idx));
+            tabIconos[k] = ic;
+            tabTextos[k] = tx;
+            barra.addView(tab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        }
+        LinearLayout todo = new LinearLayout(this);
+        todo.setOrientation(LinearLayout.VERTICAL);
+        todo.setBackgroundColor(FONDO);
+        todo.addView(encabezado);
+        todo.addView(cuerpo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        todo.addView(barra);
+        todo.setFitsSystemWindows(true);
+        mostrarPagina(0);
+        setContentView(todo);
     }
 
     @Override
@@ -426,6 +472,21 @@ public class MainActivity extends Activity {
             return;
         }
         enviar(cmd);
+    }
+
+    private LinearLayout[] paginas;
+    private final ScrollView[] scrolls = new ScrollView[4];
+    private final ImageView[] tabIconos = new ImageView[4];
+    private final TextView[] tabTextos = new TextView[4];
+
+    private void mostrarPagina(int k) {
+        for (int i = 0; i < 4; i++) {
+            scrolls[i].setVisibility(i == k ? View.VISIBLE : View.GONE);
+            int color = i == k ? ACENTO : SUAVE;
+            tabIconos[i].setColorFilter(color);
+            tabTextos[i].setTextColor(color);
+            tabTextos[i].setTypeface(i == k ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        }
     }
 
     private void elegirArchivoCampana() {
