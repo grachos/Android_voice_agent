@@ -32,14 +32,14 @@ de la persona, con pasos cortos, y confirma cada resultado antes de seguir.
 
 | Fase | Qué | Quién | Tiempo aprox. |
 |---|---|---|---|
-| 0 | Diagnóstico de la Mac y del celular | Agente | 5 min |
-| 1 | Preparar la Mac (Homebrew, Java 17, SDK, adb, Node) | Agente (+ contraseña de la Mac: 🛑 persona) | 15–30 min |
+| 0 | Diagnóstico de la computadora (macOS, Linux o Windows) y del celular | Agente | 5 min |
+| 1 | Preparar la computadora (JDK, adb, SDK de Android, Node; Homebrew en macOS) | Agente (+ contraseña de la computadora: 🛑 persona) | 15–30 min |
 | 2 | Preparar el celular: modo desarrollador y depuración USB | 🛑 Persona, guiada | 5 min |
 | 3 | Llave de Gemini + Worker de Cloudflare | Agente + 🛑 persona (cuentas, login, pegar llave) | 15 min |
 | 4 | Compilar e instalar la app; platicar con Aria **sin llamada** | Agente | 5 min |
-| 5 | Root con Magisk | 🛑 Persona, con el agente acompañando | 1–3 h |
-| 6 | Configurar la app (secreto, Worker, permisos) | Agente | 5 min |
-| 7 | Prueba de la ruta raíz y primera llamada | 🛑 Persona (contesta su otro teléfono) | 10 min |
+| 5 | Root con Magisk; descubrir el perfil de audio si no es un A72 | 🛑 Persona, con el agente acompañando | 1–3 h |
+| 6 | Configurar la app (secreto, Worker, permisos, perfil de audio) | Agente | 5 min |
+| 7 | Prueba de la ruta raíz (con el perfil) y primera llamada | 🛑 Persona (contesta su otro teléfono) | 10 min |
 | 8 | Afinar el audio | Agente + persona | 10 min |
 
 ## 2. Fase 0 — Diagnóstico
@@ -48,14 +48,20 @@ de la persona, con pasos cortos, y confirma cada resultado antes de seguir.
 sw_vers; uname -m                      # macOS y arquitectura (arm64 = Apple Silicon)
 command -v brew adb java npx || true   # qué ya existe
 ```
+- **Linux:** `uname -a; command -v javac adb npx python3 curl unzip || true`.
+- **Windows (PowerShell):** `[Environment]::OSVersion` y `winver`. Los scripts de Windows no se han ejecutado en Windows:
+  dilo con honestidad y guía con su mensaje de error si algo falla (ver `windows/LEEME.md`).
+
 Pregunta: **marca y modelo exacto del celular** (Ajustes › Acerca del teléfono) y **versión de Android**.
 - Android **menor a 14** → la app no instala (minSdk 34). Detente y explícalo.
-- Probado en **Samsung Galaxy A72 (SM-A725M, Qualcomm)**. Otros Qualcomm suelen tener mezcladores parecidos; MediaTek o
-  Exynos pueden requerir adaptación (ver `docs/ARQUITECTURA.md`). Dilo con honestidad antes de la fase 5.
+- Probado en **Samsung Galaxy A72 (SM-A725M, Qualcomm)**. Otros Qualcomm pueden necesitar su propio perfil de audio
+  (fase 5). MediaTek o Exynos no tienen perfil incluido y pueden requerir investigar sus mezcladores a mano (ver
+  `docs/ARQUITECTURA.md`). Dilo con honestidad antes de la fase 5.
 - Recomienda usar un **celular de pruebas**, no el de uso diario.
 
-## 3. Fase 1 — Preparar la Mac
+## 3. Fase 1 — Preparar la computadora
 
+**macOS:**
 ```bash
 ./preparar_mac.sh --verificar            # revisa sin instalar
 ./preparar_mac.sh --acepto-licencia      # instala lo que falte (acepta la licencia del SDK de Android: pregúntale primero)
@@ -64,13 +70,32 @@ Pregunta: **marca y modelo exacto del celular** (Ajustes › Acerca del teléfon
 - Instala Java 17 (Temurin) a nivel usuario, `adb`, las herramientas de línea de comandos de Android (plataforma 34 y
   build-tools 34.0.0) y Node.js. **No hace falta Android Studio.**
 
+**Linux** (sin administrador; todo en el HOME o en `ANDROID_HOME`):
+```bash
+./preparar_linux.sh --verificar
+./preparar_linux.sh --acepto-licencia    # 🛑 pregúntale antes: descarga las herramientas del SDK de dl.google.com
+```
+- Necesita JDK 17 o más nuevo, `curl` y `unzip` (en Ubuntu/Debian: `sudo apt install openjdk-17-jdk-headless curl unzip`).
+  Con JDK 21 usa build-tools 35; con build-tools 34 el `d8` falla con JDK 21.
+- Node.js y Python 3 los instala la persona con su gestor de paquetes.
+- Es la ruta en la que el APK se compiló y firmó. Instalar en un celular real desde Linux **no se ha probado**.
+
+**Windows** (PowerShell, sin administrador):
+```powershell
+.\windows\preparar_windows.ps1 -Verificar
+.\windows\preparar_windows.ps1 -AceptoLicencia    # 🛑 pregúntale antes
+```
+- Node.js y Python se instalan aparte con `winget` (ver `windows/LEEME.md`). `prueba_0r.sh` y `herramientas/llamadas/*.sh`
+  necesitan Git Bash o WSL.
+- Esta fase **no se ha ejecutado en Windows**: si algo falla, el mensaje de error dice qué archivo y línea.
+
 ## 4. Fase 2 — Preparar el celular 🛑
 
 Guía a la persona, una cosa a la vez:
 1. **Modo desarrollador:** Ajustes › Acerca del teléfono › Información de software › tocar **Número de compilación 7
    veces** (pide el PIN). Aparece «Opciones de desarrollador».
 2. **Depuración USB:** Ajustes › Opciones de desarrollador › **Depuración USB** › activar.
-3. Conectar el **cable USB de datos** a la Mac. En el celular aparece **«¿Permitir depuración USB?»** → marcar
+3. Conectar el **cable USB de datos** a la computadora. En el celular aparece **«¿Permitir depuración USB?»** → marcar
    «Permitir siempre desde esta computadora» › **Permitir**.
 4. Verifica:
    ```bash
@@ -97,11 +122,12 @@ La llave de Gemini vive **solo** en el Worker. El celular recibe tokens efímero
    Pega ese id en `token-worker/wrangler.jsonc` en lugar de `PEGA_AQUI_EL_ID_DE_TU_KV`.
 4. (Opcional) Personaliza a Aria en `puente/lib/persona.mjs` (sección «TU CONFIGURACIÓN») y regenera:
    `npm run genera-setup`. Prueba local sin llaves reales: `cd ../puente && npm install && cd ../token-worker && npm run prueba`.
-5. 🛑 **La persona sube su llave en SU Terminal** (Terminal.app, no a través de ti: el comando pide la llave de forma
+5. 🛑 **La persona sube su llave en SU Terminal** (Terminal.app en macOS, su terminal en Linux, PowerShell en Windows; no a través de ti: el comando pide la llave de forma
    oculta y sin una terminal real lee vacío):
    ```bash
    cd <ruta>/android-voice-agent/token-worker
    npx wrangler secret put GEMINI_API_KEY_AQ     # pega la llave y Enter (no se ve al pegar: es normal)
+   # (en Windows, la misma línea en PowerShell)
    ```
 6. Despliega y anota la URL:
    ```bash
@@ -120,9 +146,12 @@ La llave de Gemini vive **solo** en el Worker. El celular recibe tokens efímero
 ./compilar.sh voiceagent     # sin Gradle: aapt2 → javac → d8 → zipalign → apksigner
 ./instalar.sh voiceagent     # adb install -r + permisos de tiempo de ejecución
 ```
-- La primera vez, `compilar.sh` crea la **llave de firma de la persona** en `llaves/` y guarda su contraseña en el
-  **Llavero de macOS**. Si tu entorno no te deja escribir en el Llavero, pide a la persona que corra `./compilar.sh`
-  en su Terminal. Recuérdale **respaldar `llaves/`**: sin ella no podrá actualizar la app instalada.
+(Windows: `.\windows\compilar.ps1 voiceagent` e `.\windows\instalar.ps1 voiceagent`.)
+- La primera vez, `compilar.sh` crea la **llave de firma de la persona** en `llaves/` y guarda su contraseña: en macOS,
+  en el **Llavero**; en Linux, en `llaves/.contrasena_keystore` (**texto plano**, permiso 600) o en la variable `KS_PASS`;
+  en Windows, cifrada con DPAPI en `llaves\keystore.pass.dpapi`. Si tu entorno no te deja escribir en el Llavero, pide a la
+  persona que corra `./compilar.sh` en su Terminal. Recuérdale **respaldar `llaves/`**: sin ella no podrá actualizar la app
+  instalada.
 - Corre la fase 6 (`./configurar_app.sh`) y luego prueba **sin llamada** (no requiere root): la persona habla y Aria
   contesta por la bocina del celular:
   ```bash
@@ -139,7 +168,7 @@ El root lo hace **la persona**, con el celular en la mano; tú la acompañas, ex
 - Fuente principal: **la guía oficial de instalación de Magisk** — <https://topjohnwu.github.io/Magisk/install.html>
   (tiene una sección específica para Samsung). Síguela para el modelo exacto de la persona.
 - Lo que usamos en nuestro equipo de pruebas (Galaxy A72, Android 14): **Magisk v31.1** para parchar el firmware oficial
-  y **samloader-rs** (del mismo autor de Magisk) para bajar el firmware oficial de Samsung y flashearlo desde la Mac.
+  y **samloader-rs** (del mismo autor de Magisk) para bajar el firmware oficial de Samsung y flashearlo desde la computadora.
   Esos programas los baja y ejecuta **la persona** desde sus repositorios oficiales:
   <https://github.com/topjohnwu/Magisk/releases> · <https://github.com/topjohnwu/samloader-rs>.
 - Reglas que nos funcionaron: transferir archivos grandes con `adb push`/`adb pull` (no por MTP); verificar la suma de
@@ -157,6 +186,16 @@ adb shell su -c id      # esperado: uid=0(root) … (Magisk pregunta en el cel l
 ```
 Después del root: reinstala la app (`./instalar.sh voiceagent`) y corre la fase 6 otra vez.
 
+**Perfil de audio (solo si el celular no es el A72):** con root, descubre las rutas de audio. Es solo lectura, no marca
+ni cambia mezcladores:
+```bash
+herramientas/llamadas/descubrir_perfil_audio.sh     # Windows: .\windows\descubrir_perfil_audio.ps1
+```
+- Si termina bien, deja el perfil en `herramientas/llamadas/registros/perfil_<hora>/perfil_audio.json` con
+  `"verificado": false`. Si falla (mezcladores ausentes o ambiguos), **no inventes rutas**: revisa `mixers.txt` y
+  `asound.txt` con la persona o pide ayuda con esos dos archivos. MediaTek y Exynos no tienen perfil automático.
+- El perfil no se da por bueno hasta la prueba 0r de la fase 7. Solo entonces se marca `verificado` a mano.
+
 ## 8. Fase 6 — Configurar la app
 
 ```bash
@@ -165,6 +204,8 @@ Después del root: reinstala la app (`./instalar.sh voiceagent`) y corre la fase
 Genera el **secreto del aparato** (si no existe) en `secretos/` sin mostrarlo, lo sube al Worker
 (`wrangler secret put LAB_DEVICE_SECRET` por tubería), lo importa al celular por tubería, guarda la URL del Worker,
 el techo y el modo, concede el permiso especial `MANAGE_ONGOING_CALLS` y mantiene la pantalla despierta con USB.
+Si `PERFIL_AUDIO` en `mi_config.env` tiene una ruta, también importa ese perfil de audio a la app (ver fase 5).
+(Windows: `.\windows\configurar_app.ps1`.)
 - Ojo: **cada `adb install -r` quita el permiso `MANAGE_ONGOING_CALLS`**. Tras reinstalar, vuelve a correr
   `./configurar_app.sh`.
 
@@ -172,14 +213,18 @@ el techo y el modo, concede el permiso especial `MANAGE_ONGOING_CALLS` y mantien
 
 1. **Prueba 0r (sin la app ni Gemini):** comprueba que el audio entra y sale de la llamada por los mezcladores.
    ```bash
-   herramientas/llamadas/prueba_0r.sh
+   herramientas/llamadas/prueba_0r.sh                             # con el A72 (autodetección)
+   herramientas/llamadas/prueba_0r.sh --perfil <perfil_audio.json>   # con el perfil descubierto en la fase 5
    ```
    La persona marca a **su** otro teléfono desde la app de teléfono, contesta y escucha un tono. El script guarda un
-   reporte en `herramientas/llamadas/registros/`.
+   reporte en `herramientas/llamadas/registros/`. Si pasa con el perfil, la persona marca `"verificado": true` a mano en
+   ese JSON y lo importa con `PERFIL_AUDIO` y `./configurar_app.sh`. Si no pasa, no lo importes: vuelve a la fase 5 con
+   la persona.
+   En Windows, `prueba_0r.sh` corre con Git Bash o WSL.
 2. **Primera llamada con Aria** (con el «adelante» de la persona):
    - En la app: escribir el número, prender **«Modo RAÍZ»**, tocar **«Llamar con Aria»** y confirmar con **«Sí…»**
      antes de 3 s.
-   - O desde la Mac:
+   - O desde tu computadora:
      ```bash
      source mi_config.env
      adb shell am start-foreground-service -n com.grachos.voiceagent/.LlamadaService \

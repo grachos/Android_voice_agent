@@ -26,7 +26,7 @@ con Aria por el micrófono y la bocina del celular («Aria sin llamada»).
 | Contra toques accidentales | Confirmación de 3 s antes de marcar |
 | Audio ajustable | Ganancia, pre-énfasis, filtro de graves y soft-clip |
 | Modo sin llamada | Platica con Aria por el micrófono y la bocina (no requiere root) |
-| Pruebas sin celular ni cuota | Gemini falso y Worker local para probar en la Mac |
+| Pruebas sin celular ni cuota | Gemini falso y Worker local para probar en tu computadora |
 
 ## Arquitectura
 
@@ -65,7 +65,7 @@ El detalle técnico está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 | Llave de Gemini | **Solo** en el Worker: `npx wrangler secret put GEMINI_API_KEY_AQ` (la pegas tú en tu Terminal) |
 | Secreto del aparato | Lo genera `./configurar_app.sh` y lo sube por tubería, sin mostrarlo |
 | URL del Worker y números | `mi_config.env` (local, fuera de git; plantilla en `mi_config.env.example`) |
-| Llave de firma del APK | `llaves/` (local, fuera de git); su contraseña va al Llavero de macOS |
+| Llave de firma del APK | `llaves/` (local, fuera de git); su contraseña va al Llavero de macOS, o a `llaves/.contrasena_keystore` en Linux, o cifrada con DPAPI en Windows (ver [AGENTS.md](AGENTS.md)) |
 
 Nunca pegues una llave en un chat, en un archivo versionado ni en la línea de `adb shell`. Antes de publicar tu copia:
 `python3 herramientas/escanear_secretos.py .`
