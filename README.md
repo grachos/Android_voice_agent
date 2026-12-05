@@ -31,7 +31,8 @@ con Aria por el micrófono y la bocina del celular («Aria sin llamada»).
 ## Arquitectura
 
 ```
-Mac (compila, instala, configura)     Cloudflare Worker (tuyo)          Google Gemini Live
+PC (macOS, Linux o Windows: compila,  Cloudflare Worker (tuyo)          Google Gemini Live
+            instala, configura)
             │ USB                       guarda GEMINI_API_KEY_AQ          voz «Zephyr»
             ▼                           acuña tokens de 1 uso  ──HTTPS──▶
 Celular Android 14+ con root ──POST /token──┘                             ▲
@@ -49,8 +50,8 @@ El detalle técnico está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 ## Requisitos
 
 - Celular Android **14 o más nuevo** que puedas rootear. Probado en **Samsung Galaxy A72** (Qualcomm). Úsalo de pruebas:
-  el root borra los datos.
-- Mac (Apple Silicon o Intel) con Homebrew. Los scripts están hechos para macOS.
+  el root borra los datos. Otro modelo necesita su propio perfil de audio (ver [Perfil de audio](#perfil-de-audio-del-modo-raíz)).
+- Computadora con **macOS, Linux o Windows** para compilar e instalar (ver [Plataformas](#plataformas)).
 - Cable USB **de datos**.
 - Llave de **Google AI Studio** (<https://aistudio.google.com/apikey>). Gemini tiene nivel gratuito con límites;
   revisa <https://ai.google.dev/pricing>.
@@ -82,7 +83,8 @@ cd android-voice-agent
 
 En resumen, lo que hace cada paso (detalle completo en [AGENTS.md](AGENTS.md)):
 
-1. Diagnóstico de la Mac y del celular; `./preparar_mac.sh` instala lo que falte.
+1. Diagnóstico de la computadora y del celular; `./preparar_mac.sh` (macOS), `./preparar_linux.sh` (Linux) o
+   `windows\preparar_windows.ps1` (Windows) revisa e instala lo que falte.
 2. Activar depuración USB en el celular y verificar con `adb devices -l`.
 3. Crear la llave de Gemini, `cd token-worker && npm install`, `npx wrangler login`, crear el KV `TOPES` y desplegar con `npx wrangler deploy`.
 4. Configurar `mi_config.env` y compilar e instalar con `./compilar.sh voiceagent` e `./instalar.sh voiceagent`.
@@ -98,19 +100,49 @@ Los pasos que tocan el celular, borran datos o piden contraseñas los hace la pe
 # Worker y persona (72 verificaciones)
 cd puente && npm install && cd ../token-worker && npm install && npm run prueba
 
-# App en la Mac (Java 162 pasan, 0 fallan; Node 45 pasan, 5 fallan)
+# App (Java 170 pasan, 0 fallan; Node 45 pasan, 5 fallan)
 apps/voiceagent/pruebas/correr.sh
 ```
 
 Los 5 fallos de Node son verificaciones de la versión original que no se actualizaron tras el modo raíz; fallan igual
 en el código original. No están corregidos en esta copia.
 
+## Plataformas
+
+| Sistema | Scripts | Estado real |
+|---|---|---|
+| **macOS** (Apple Silicon o Intel) | `preparar_mac.sh`, `compilar.sh`, `instalar.sh`, `configurar_app.sh`, `vincular_cel.sh` | Plataforma original del proyecto. Homebrew. |
+| **Linux** | `preparar_linux.sh` y los mismos scripts `.sh` | El APK **se compila y firma** (build-tools 35 con JDK 21; con build-tools 34 y JDK 21 el `d8` falla; con JDK 17 sirve la 34). Las pruebas Java y Node también pasan. **Instalar y probar en un celular real desde Linux no se ha hecho.** |
+| **Windows** | `windows\*.ps1`, guía en [windows/LEEME.md](windows/LEEME.md) | Escrito y revisado **estáticamente, sin ejecutarlo en Windows**. `prueba_0r.sh` y `herramientas/llamadas/*.sh` requieren Git Bash o WSL. |
+
+El APK compilado queda en `apps/voiceagent/build/` y no se sube a git.
+
+## Perfil de audio del modo raíz
+
+Las rutas de audio con root (mezcladores de `tinymix` y números de PCM) dependen del celular. Un **perfil de audio**
+(JSON) las describe. El de fábrica es el del Galaxy A72 y se usa si no importas otro.
+
+- **No hay perfiles de otros modelos incluidos**: no se pueden verificar sin el aparato. MediaTek y Exynos pueden
+  requerir investigar sus mezcladores a mano.
+- El descubridor `herramientas/llamadas/descubrir_perfil_audio.sh` (Windows: `windows\descubrir_perfil_audio.ps1`) solo
+  **lee** el celular (requiere root). Solo entiende la familia Qualcomm. Si los mezcladores faltan o son ambiguos, no
+  inventa nada y sale con error. El perfil siempre sale con `"verificado": false`.
+- Flujo para otro celular:
+  1. `descubrir_perfil_audio.sh` → revisa el perfil generado.
+  2. `herramientas/llamadas/prueba_0r.sh --perfil <perfil.json>` con una llamada a **tu otro teléfono**.
+  3. Si la prueba pasa, marca `verificado` a mano y pon `PERFIL_AUDIO=<ruta>` en `mi_config.env`; luego `./configurar_app.sh`
+     lo importa a la app (se guarda en Ajustes).
+  4. Para volver al del A72: `adb shell am start-foreground-service -n com.grachos.voiceagent/.LlamadaService --es cmd importar_perfil_audio --es perfil_audio defecto`.
+
+La app valida el perfil de forma estricta porque sus comandos corren como root: si un campo tiene caracteres no
+permitidos, rechaza el perfil entero.
+
 ## Notas honestas
 
-- Las rutas de audio con root (nombres de mezcladores y números de PCM) son las del **Galaxy A72 (Qualcomm)**. Otro
-  celular puede requerir ajustar `RaizUtil.java`, `SumideroRaiz.java` y `FuenteRaiz.java`.
-- Los scripts están pensados para **macOS** con Homebrew.
-- En este entorno **no se compiló el APK**: no hay Android SDK. Las pruebas son las de Java y Node descritas arriba.
+- Los nombres de mezcladores y números de PCM de fábrica son los del **Galaxy A72 (Qualcomm)**. Si tu celular no es
+  Qualcomm, el descubridor no sirve: hay que investigar sus mezcladores a mano y, probablemente, ajustar
+  `audio/RaizUtil.java`, `audio/SumideroRaiz.java` y `audio/FuenteRaiz.java`.
+- Las pruebas de Java y Node no sustituyen una llamada real. Ningún perfil nuevo se ha probado en un celular.
 
 ## Uso responsable y documentación
 

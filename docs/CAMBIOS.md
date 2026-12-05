@@ -44,8 +44,44 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - `LICENSE` y el texto original de `NOTICE`.
 - `USO_RESPONSABLE.md` y `SECURITY.md` (sin cambios).
 
+## Perfil de audio del modo raíz (2026-12-05)
+
+- Las rutas de audio con root ya no están fijas en el código. Viven en un **perfil de audio** JSON
+  (`apps/voiceagent/src/com/grachos/voiceagent/audio/PerfilAudio.java`): `nombre`, `tarjeta`, `pcm_up`, `pcm_dn`,
+  `mixer_up`, `mixer_dn`, `abrir`, `cerrar`, `verificado`, `fuente`. El de fábrica es el del Galaxy A72, así que el
+  comportamiento por omisión no cambia.
+- La validación es estricta porque los comandos corren como root: un campo con caracteres fuera de la lista rechaza el
+  perfil entero.
+- Se importa con `PERFIL_AUDIO` en `mi_config.env` y `./configurar_app.sh`, o con
+  `--es cmd importar_perfil_audio`. `--es perfil_audio defecto` vuelve al A72. El perfil se guarda en Ajustes.
+- Nuevas herramientas, solo lectura: `herramientas/llamadas/descubrir_perfil_audio.sh` y su generador
+  `generar_perfil_audio.py`. Solo entienden la familia Qualcomm; si la información es ambigua, no inventan y salen con
+  error. Todo perfil generado sale con `verificado: false`.
+- `prueba_0r.sh` acepta `--perfil <archivo.json>`.
+- **No se incluyen perfiles de otros modelos**: no se pueden verificar sin el aparato.
+
+## Linux (2026-12-05)
+
+- `comun.sh` localiza el SDK de Android, el JDK y la fecha de modificación de archivos en macOS y Linux.
+- `compilar.sh` ya no depende del Llavero de macOS. La contraseña de la llave sale de `KS_PASS` o de
+  `llaves/.contrasena_keystore` (texto plano, permiso 600).
+- `preparar_linux.sh` (`--verificar` o `--acepto-licencia`) descarga las herramientas de línea de comandos del SDK de
+  `dl.google.com`.
+- El APK se compiló y firmó en Linux. Con JDK 21 hace falta build-tools 35; con build-tools 34 el `d8` falla. Instalar en
+  un celular real desde Linux no se ha probado.
+
+## Windows (2026-12-05)
+
+- Carpeta `windows/` con scripts de PowerShell equivalentes a los de macOS: `preparar_windows.ps1`, `compilar.ps1`,
+  `instalar.ps1`, `vincular_cel.ps1`, `configurar_app.ps1` y `descubrir_perfil_audio.ps1`. Guía en `windows/LEEME.md`.
+- La contraseña de la llave se cifra con DPAPI en `llaves\keystore.pass.dpapi`.
+- **Los scripts de Windows no se han ejecutado en Windows.** Están revisados estáticamente. `prueba_0r.sh` y
+  `herramientas/llamadas/*.sh` siguen siendo bash: requieren Git Bash o WSL.
+- `.gitattributes` fuerza LF en `.sh`, `.py` y `.mjs`, y CRLF en `.ps1`.
+
 ## Pruebas
 
 - Worker y persona: `npm run prueba` en `token-worker/` pasa 72 de 72.
-- App: `apps/voiceagent/pruebas/correr.sh` pasa Java 162 de 162 y Node 45 de 50. Los 5 fallos de Node ya existían en el
-  original; no se corrigieron en esta versión.
+- App: `apps/voiceagent/pruebas/correr.sh` pasa Java 170 de 170 y Node 45 de 50. Los 5 fallos de Node ya existían en el
+  original; no se corrigieron en esta versión. Las pruebas del perfil de audio usan datos sintéticos
+  (`apps/voiceagent/pruebas/datos/sintetico_a72`), no un celular.

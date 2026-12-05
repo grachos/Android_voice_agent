@@ -5,8 +5,8 @@
 ## Vista general
 
 ```
- Mac (solo para compilar/instalar)        Cloudflare Worker (tuyo)          Google Gemini Live
- adb · compilar.sh · instalar.sh          guarda GEMINI_API_KEY_AQ          gemini-3.8-live
+ PC: macOS, Linux o Windows (compila,    Cloudflare Worker (tuyo)          Google Gemini Live
+ instala, configura; adb)                 guarda GEMINI_API_KEY_AQ          gemini-3.8-live
             │ USB                         acuña tokens de 1 uso   ──HTTPS──▶ voz «Zephyr» 24 kHz
             ▼                                    ▲                                ▲
  ┌─────────────────────────────┐   POST /token   │                                │ WebSocket (TLS)
@@ -17,25 +17,62 @@
  └─────────────────────────────┘
 ```
 
-## Subida: voz de Aria → llamada
+## Perfil de audio del modo raíz
+Los mezcladores de `tinymix` y los números de PCM (tarjeta, `pcm_up`, `pcm_dn`) ya no están fijos en el código: viven en un
+**perfil de audio** (`audio/PerfilAudio.java`), un JSON con estos campos:
+
+| Campo | Qué es |
+|---|---|
+| `nombre`, `fuente` | Texto para la bitácora y para saber de dónde salió |
+| `tarjeta` | Número de tarjeta de sonido (`-D`) |
+| `pcm_up`, `pcm_dn` | Dispositivo PCM de subida (`tinyplay -d`) y de bajada (`tinycap -d`) |
+| `mixer_up`, `mixer_dn` | Control de `tinymix` que activa cada ruta |
+| `abrir`, `cerrar` | Controles extra «control=valor» que se aplican al abrir y al cerrar la ruta (máximo 8) |
+| `verificado` | `false` salvo que alguien lo haya probado con una llamada real |
+
+El de fábrica (`PerfilAudio.DEFECTO_A72`) son los valores del **Galaxy A72 (Qualcomm)**: tarjeta 0, `pcm_up` 1,
+`pcm_dn` 23, mezcladores `Incall_Music Audio Mixer MultiMedia2` y `MultiMedia9 Mixer VOC_REC_DL`.
+
+Con el perfil activo, la subida y la bajada quedan así (los valores entre `<>` vienen del perfil):
+
 ```
+Subida: voz de Aria → llamada
 Gemini Live (PCM16 24 kHz) → SesionGemini (WebSocket) → LlamadaService (cola de voz)
  → ganancia + soft-clip tanh [+ pre-énfasis + filtro de graves opcionales]
  → SumideroRaiz → marcapasos de 20 ms → stdin de:
-   su -c "tinymix 'Incall_Music Audio Mixer MultiMedia2' 1 && exec timeout 600 tinyplay /dev/stdin -D 0 -d 1"
+   su -c "<extras abrir> && tinymix '<mixer_up>' 1 && exec timeout 600 tinyplay /dev/stdin -D <tarjeta> -d <pcm_up>"
  → caso de uso INCALL_MUSIC_UPLINK → la red → tu otro teléfono
-```
 
-## Bajada: voz de quien contesta → Gemini
-```
-la red → módem → VOC_REC_DL → MultiMedia9 → PCM hw:0,23
- → su -c "tinymix 'MultiMedia9 Mixer VOC_REC_DL' 1 && exec timeout 180 tinycap <FIFO> -D 0 -d 23 -c 1 -r 16000 -b 16 -T 7200"
+Bajada: voz de quien contesta → Gemini
+la red → módem → VOC_REC_DL → PCM hw:<tarjeta>,<pcm_dn>
+ → su -c "<extras abrir> && tinymix '<mixer_dn>' 1 && exec timeout 180 tinycap <FIFO> -D <tarjeta> -d <pcm_dn> -c 1 -r 16000 -b 16 -T 7200"
  → FuenteRaiz (tramas de 20 ms, 16 kHz) → medio dúplex (no envía mientras Aria habla + 500 ms) → Gemini Live
 ```
-Los nombres de los mezcladores y los números de PCM son los del Galaxy A72 (Qualcomm). En otro celular,
-`herramientas/llamadas/prueba_0r.sh` los busca por patrón en la salida de `tinymix` y prueba la ruta sin la app.
-Si tu equipo no es Qualcomm, probablemente tendrás que investigar sus mezcladores y ajustar `audio/RaizUtil.java`,
-`audio/SumideroRaiz.java` y `audio/FuenteRaiz.java` (en `apps/voiceagent/src/com/grachos/voiceagent/`).
+
+Cada llamada en modo raíz toma el perfil guardado en Ajustes (`LlamadaService` lo activa antes de sondear la ruta).
+Los extras `cerrar` se aplican al terminar.
+
+**Seguridad:** todo lo que sale del perfil se ejecuta como root con `su -c`. Por eso `PerfilAudio.parse` valida cada
+campo con listas de caracteres permitidos y rechaza el perfil **entero** ante comillas, `;`, `$`, comillas inversas o
+saltos de línea.
+
+### Cómo se obtiene un perfil
+1. **Descubrir** (solo lectura, requiere root): `herramientas/llamadas/descubrir_perfil_audio.sh` (Windows:
+   `windows\descubrir_perfil_audio.ps1`). Lee `getprop`, `tinymix` y `/proc/asound`, y llama a
+   `herramientas/llamadas/generar_perfil_audio.py`. Ese generador solo entiende la familia Qualcomm
+   (`Incall_Music … MultiMediaN` y `MultiMediaM Mixer VOC_REC_DL`). Si algo falta o es ambiguo, no inventa: lista los
+   candidatos y sale con código 1. Deja el perfil con `verificado: false`.
+2. **Probar** con una llamada a tu otro teléfono: `herramientas/llamadas/prueba_0r.sh --perfil <perfil.json>`. Usa los
+   mezcladores, la tarjeta y los PCM del perfil en vez de la autodetección.
+3. **Importar:** pon `PERFIL_AUDIO=<ruta>` en `mi_config.env` y corre `./configurar_app.sh`. Sube el JSON a
+   `files/perfil_audio.json` de la app y envía `--es cmd importar_perfil_audio`. La app lo valida, lo guarda en Ajustes y
+   lo usa desde la siguiente llamada.
+4. **Volver al A72:** `--es cmd importar_perfil_audio --es perfil_audio defecto`.
+
+Mientras no haya un perfil verificado para tu modelo, el de fábrica sigue siendo el del A72. Otros modelos (MediaTek,
+Exynos) no tienen perfil incluido: su descubrimiento queda fuera del generador y hay que investigar los mezcladores a
+mano y ajustar `audio/RaizUtil.java`, `audio/SumideroRaiz.java` y `audio/FuenteRaiz.java`
+(en `apps/voiceagent/src/com/grachos/voiceagent/`).
 
 ## Flujo del token
 1. La app manda `POST <worker>/token` con la cabecera `X-Device-Secret` y `{"idioma","max_min","modo"}`.
@@ -77,6 +114,7 @@ Recomendado para máxima claridad: `ganancia_tts 45 · preenfasis 12 · hpf_hz 1
 
 ## Pruebas sin celular ni cuota
 - Worker: `cd puente && npm install && cd ../token-worker && npm install && npm run prueba` (72 verificaciones, todas pasan).
-- App: `apps/voiceagent/pruebas/correr.sh` (Java 162 pasan, 0 fallan; Node 45 pasan, 5 fallan). Nota honesta: esas 5
+- App: `apps/voiceagent/pruebas/correr.sh` (Java 170 pasan, 0 fallan; Node 45 pasan, 5 fallan). Incluye
+  `generar_perfil_audio.py` contra un fixture sintético (`pruebas/datos/sintetico_a72`), no contra un celular real. Nota honesta: esas 5
   verificaciones estáticas de Node (aviso «Sistema:» en la transcripción, pantalla «Grabar», bocina en `marcar()`,
   etc.) no se actualizaron tras el modo raíz; fallan igual en el código original.
