@@ -25,6 +25,8 @@ if ok 5555; then [ -t 1 ] && echo "El 5555 ya estaba activo. Nada que hacer."; e
 
 command -v nmap >/dev/null || { echo "Falta nmap: pkg install nmap"; exit 3; }
 echo "5555 apagado. Buscando el puerto de la Depuración inalámbrica en $IP …"
+# Limpia conexiones viejas u «offline» del servidor adb (si no, ningún puerto conecta).
+adb disconnect >/dev/null 2>&1; adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1
 for RANGO in 30000-50000 1024-29999 50001-65535; do
   for P in $(nmap -Pn -n -T4 --open -p "$RANGO" "$IP" 2>/dev/null | sed -n 's|^\([0-9]*\)/tcp.*|\1|p'); do
     adb connect "$IP:$P" >/dev/null 2>&1
