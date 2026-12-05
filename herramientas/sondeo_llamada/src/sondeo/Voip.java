@@ -143,6 +143,7 @@ final class Voip {
         Object b = Class.forName("android.media.audiopolicy.AudioMixingRule$Builder").getConstructor().newInstance();
         inv(b, "setTargetMixRole", campo(rc, rol));
         inv(b, "addMixRule", campo(rc, "RULE_MATCH_UID"), Integer.valueOf(uid));
+        if (rol.equals("MIX_ROLE_PLAYERS")) permitirCapturaPrivilegiada(b);
         return inv(b, "build");
     }
 
@@ -151,7 +152,16 @@ final class Voip {
         Object b = Class.forName("android.media.audiopolicy.AudioMixingRule$Builder").getConstructor().newInstance();
         AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).build();
         inv(b, "addRule", aa, campo(rc, "RULE_MATCH_ATTRIBUTE_USAGE"));
+        permitirCapturaPrivilegiada(b);
         return inv(b, "build");
+    }
+
+    /** Sin esto Android deja en silencio el audio de comunicación de voz (USAGE_VOICE_COMMUNICATION) al capturarlo. */
+    static void permitirCapturaPrivilegiada(Object builderRegla) {
+        for (String m : new String[]{"allowPrivilegedPlaybackCapture", "voiceCommunicationCaptureAllowed"}) {
+            try { inv(builderRegla, m, Boolean.TRUE); p(m + "(true) aplicado"); }
+            catch (Throwable e) { p(m + "(true) FALLÓ: " + causa(e)); }
+        }
     }
 
     static Object nuevoMix(Object regla, AudioFormat f, int banderas) throws Exception {
