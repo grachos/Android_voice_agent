@@ -2271,7 +2271,15 @@ public class LlamadaService extends Service {
             }
             shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
             UiWhatsapp.Nodo llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, waDesdeCero ? 25000 : 12000);
-            if (llamar == null) { falloMarcaWa("no encontré el botón «Llamar» del chat"); return; }
+            if (llamar == null) {
+                try { // qué había en pantalla (sin datos de nadie: solo etiquetas de la interfaz)
+                    StringBuilder v = new StringBuilder();
+                    for (UiWhatsapp.Nodo n : pantallaWa()) { if (!n.etiqueta().isEmpty() && v.length() < 400) v.append('«').append(n.etiqueta().length() > 30 ? n.etiqueta().substring(0, 30) : n.etiqueta()).append("» "); }
+                    Bitacora.log("WhatsApp: en pantalla había: " + (v.length() == 0 ? "(nada legible)" : v));
+                } catch (Exception ignorado) { /* solo diagnóstico */ }
+                falloMarcaWa("no encontré el botón «Llamar» del chat");
+                return;
+            }
             tocarWa(llamar);
             UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 100, 700, 5000);
             if (voz != null) tocarWa(voz);
@@ -2343,8 +2351,9 @@ public class LlamadaService extends Service {
             }
             // Último recurso: cerrar WhatsApp a la fuerza. Termina la llamada; WhatsApp vuelve a abrirse solo con el siguiente mensaje o llamada.
             shellLocal("am force-stop com.whatsapp");
-            Thread.sleep(800);
-            Bitacora.log(estadoTelecomWa() == null ? "WhatsApp: llamada colgada (cerré WhatsApp a la fuerza)." : "WhatsApp: no pude colgar. Cuelga a mano.");
+            String resto = estadoTelecomWa();
+            for (int k = 0; k < 8 && resto != null; k++) { Thread.sleep(700); resto = estadoTelecomWa(); }
+            Bitacora.log(resto == null ? "WhatsApp: llamada colgada (cerré WhatsApp a la fuerza)." : "WhatsApp: no pude colgar (Telecom aún dice " + resto + "). Cuelga a mano.");
         } catch (Exception e) {
             Bitacora.log("WhatsApp: no pude colgar (" + e + "). Cuelga a mano.");
         }
