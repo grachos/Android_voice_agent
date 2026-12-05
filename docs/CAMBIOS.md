@@ -111,7 +111,7 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 ### Ayudante sin PC (ADB local)
 - `sondeo.jar` viaja dentro del APK (assets). `--es cmd iniciar_ayudante` lo saca, lo copia a `/data/local/tmp` y lo lanza **por el ADB local** de la app (`AdbLocal`, cliente mínimo del protocolo ADB en `127.0.0.1:5555`, llave RSA propia en el almacenamiento privado de la app). `--es cmd parar_ayudante` lo apaga. Si una llamada pide el ayudante y no está corriendo, la app lo arranca sola una vez.
 - Requisito: adbd escuchando en TCP. `adb tcpip 5555` desde una computadora **una vez tras cada reinicio** del celular (sin PC después de eso, mientras no reinicies). La primera vez el celular pregunta «¿Permitir depuración USB?» con la huella de la llave de la app: aceptar («siempre»).
-- Probado en la computadora contra un adbd falso (firma del token, formato de la llave pública de adb, servicio shell, llave guardada). **No probado aún en el celular.**
+- Probado en la computadora contra un adbd falso (firma del token, formato de la llave pública de adb, servicio shell, llave guardada). **Probado en el A07**: la app arrancó el ayudante sola (aceptando la llave una vez) y, con el ayudante apagado, una llamada de WhatsApp lo levantó sola y Aria contestó. Con adbd en TCP, el ayudante arrancado así sobrevivió sin cable USB.
 
 ## Pendientes pedidos por el dueño (no implementados)
 1. Marcar la llamada de WhatsApp sin tocar el celular.
