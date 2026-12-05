@@ -299,6 +299,14 @@ public class MainActivity extends Activity {
         tc.addView(chkWhatsappC);
         texto(tc, "2. ¿Qué hará Aria en cada llamada?", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
         texto(tc, "Escribe {{columna}} para meter el dato de cada fila (ej. «Saluda a {{nombre}} y recuérdale su cita de {{fecha}}»).", 12, SUAVE);
+        texto(tc, "Prompts guardados (en tu Worker). El marcado con ★ lo usa el agente en cualquier llamada que no traiga un prompt propio.", 12, SUAVE);
+        lblPrompts = texto(tc, "Cargando prompts…", 13, TEXTO);
+        LinearLayout filaP = filaHorizontal(tc);
+        botonEnFila(filaP, "Elegir…", v -> elegirPrompt());
+        botonEnFila(filaP, "★ Agente", v -> marcarPromptActivo());
+        LinearLayout filaP2 = filaHorizontal(tc);
+        botonEnFila(filaP2, "Guardar este", v -> guardarPromptActual());
+        botonEnFila(filaP2, "Borrar", v -> borrarPromptElegido());
         promptCampana = campo(tc, "Prompt (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
                 prefsUi.getString("ui_campana_prompt", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         promptCampana.setMinLines(4);
@@ -312,6 +320,7 @@ public class MainActivity extends Activity {
         resumenCampana = texto(tc, "Aún no hay archivo.", 12, TEXTO);
         texto(tc, "4. Empieza", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
         boton(tc, "Empezar campaña", OK, v -> pedirCampana());
+        refrescarPrompts("");
 
         // --- Token ---
         LinearLayout tt = tarjeta(pAjustes, "Token de Aria (la llave nunca va al cel)");
@@ -742,6 +751,123 @@ public class MainActivity extends Activity {
         padre.addView(t, lp);
         texto(t, titulo, 13, ACENTO).setTypeface(Typeface.DEFAULT_BOLD);
         return t;
+    }
+
+    // ---- Prompts guardados (Worker) ----
+    private TextView lblPrompts;
+    private final List<Prompts.Item> promptsLista = new ArrayList<>();
+    private String promptActivo = "";
+    private String promptElegidoId = "";
+
+    private void botonEnFila(LinearLayout fila, String etiqueta, View.OnClickListener accion) {
+        Button b = botonTenue(fila, etiqueta, accion);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lp.setMargins(dp(3), dp(6), dp(3), 0);
+        b.setLayoutParams(lp);
+    }
+
+    private Prompts.Item promptElegido() {
+        for (Prompts.Item p : promptsLista) if (p.id.equals(promptElegidoId)) return p;
+        return null;
+    }
+
+    private void pintarPrompts(String aviso) {
+        Prompts.Item e = promptElegido();
+        StringBuilder sb = new StringBuilder();
+        if (promptsLista.isEmpty()) sb.append("Aún no hay prompts guardados.");
+        else {
+            sb.append(promptsLista.size()).append(" guardados. Elegido: ").append(e == null ? "ninguno" : (e.id.equals(promptActivo) ? "★ " : "") + e.nombre);
+            for (Prompts.Item p : promptsLista) if (p.id.equals(promptActivo)) { sb.append("\nAgente: ★ ").append(p.nombre); break; }
+        }
+        if (aviso != null && !aviso.isEmpty()) sb.append("\n").append(aviso);
+        lblPrompts.setText(sb.toString());
+    }
+
+    /** Trae la lista del Worker (hilo aparte) y la pinta. */
+    private void refrescarPrompts(String avisoOk) {
+        final String url = Ajustes.worker(this), secreto = Tokens.secreto(this);
+        new Thread(() -> {
+            Prompts.Lista l = Prompts.listar(url, secreto);
+            runOnUiThread(() -> {
+                if (!l.ok) { pintarPrompts("⚠ " + Prompts.explicar(l.error)); return; }
+                promptsLista.clear();
+                promptsLista.addAll(l.items);
+                promptActivo = l.activo;
+                if (promptElegido() == null) promptElegidoId = l.activo;
+                pintarPrompts(avisoOk);
+            });
+        }, "prompts-lista").start();
+    }
+
+    private void elegirPrompt() {
+        if (promptsLista.isEmpty()) { pintarPrompts("Guarda primero uno con «Guardar este»."); return; }
+        String[] nombres = new String[promptsLista.size()];
+        for (int i = 0; i < nombres.length; i++) {
+            Prompts.Item p = promptsLista.get(i);
+            nombres[i] = (p.id.equals(promptActivo) ? "★ " : "") + p.nombre;
+        }
+        new AlertDialog.Builder(this).setTitle("Prompts guardados").setItems(nombres, (d, i) -> {
+            Prompts.Item p = promptsLista.get(i);
+            promptElegidoId = p.id;
+            promptCampana.setText(p.texto); // queda en el cuadro de abajo para la campaña (y para editarlo)
+            pintarPrompts("Cargado en el cuadro del prompt.");
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void marcarPromptActivo() {
+        Prompts.Item e = promptElegido();
+        if (e == null) { pintarPrompts("Primero elige uno con «Elegir…»."); return; }
+        final String url = Ajustes.worker(this), secreto = Tokens.secreto(this);
+        new Thread(() -> {
+            String err = Prompts.activar(url, secreto, e.id.equals(promptActivo) ? "" : e.id);
+            runOnUiThread(() -> {
+                if (!err.isEmpty()) { pintarPrompts("⚠ " + Prompts.explicar(err)); return; }
+                refrescarPrompts(e.id.equals(promptActivo) ? "Ya no hay prompt marcado para el agente." : "«" + e.nombre + "» es ahora el prompt del agente.");
+            });
+        }, "prompts-activo").start();
+    }
+
+    private void guardarPromptActual() {
+        final String texto = promptCampana.getText().toString().trim();
+        if (texto.isEmpty()) { pintarPrompts("Escribe antes el prompt en el cuadro de abajo."); return; }
+        if (texto.length() > Campana.TAREA_MAX) { pintarPrompts("El prompt pasa de " + Campana.TAREA_MAX + " caracteres."); return; }
+        EditText nombre = new EditText(this);
+        nombre.setSingleLine(true);
+        nombre.setHint("Nombre (ej. Cobranza amable)");
+        Prompts.Item e = promptElegido();
+        if (e != null) nombre.setText(e.nombre);
+        new AlertDialog.Builder(this).setTitle("Guardar prompt").setMessage("Si el nombre ya existe, se reemplaza su texto.").setView(nombre)
+                .setPositiveButton("Guardar", (d, w) -> {
+                    String n = nombre.getText().toString().trim();
+                    String id = Prompts.idDeNombre(n);
+                    if (id.isEmpty() || n.length() > Prompts.NOMBRE_MAX) { pintarPrompts("⚠ " + Prompts.explicar("nombre_invalido")); return; }
+                    final String url = Ajustes.worker(this), secreto = Tokens.secreto(this);
+                    new Thread(() -> {
+                        String err = Prompts.guardar(url, secreto, id, n, texto);
+                        runOnUiThread(() -> {
+                            if (!err.isEmpty()) { pintarPrompts("⚠ " + Prompts.explicar(err)); return; }
+                            promptElegidoId = id;
+                            refrescarPrompts("Guardado «" + n + "».");
+                        });
+                    }, "prompts-guardar").start();
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void borrarPromptElegido() {
+        Prompts.Item e = promptElegido();
+        if (e == null) { pintarPrompts("Primero elige uno con «Elegir…»."); return; }
+        new AlertDialog.Builder(this).setTitle("¿Borrar «" + e.nombre + "»?").setMessage("Se borra del Worker; no se puede deshacer.")
+                .setPositiveButton("Borrar", (d, w) -> {
+                    final String url = Ajustes.worker(this), secreto = Tokens.secreto(this);
+                    new Thread(() -> {
+                        String err = Prompts.borrar(url, secreto, e.id);
+                        runOnUiThread(() -> {
+                            if (!err.isEmpty()) { pintarPrompts("⚠ " + Prompts.explicar(err)); return; }
+                            promptElegidoId = "";
+                            refrescarPrompts("Borrado «" + e.nombre + "».");
+                        });
+                    }, "prompts-borrar").start();
+                }).setNegativeButton("Cancelar", null).show();
     }
 
     private LinearLayout filaHorizontal(LinearLayout padre) {

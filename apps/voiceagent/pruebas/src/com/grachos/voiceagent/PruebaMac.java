@@ -474,6 +474,7 @@ public class PruebaMac {
         pruebaAdbLocal();
         pruebaUiWhatsapp();
         try { pruebaCampana(); } catch (Exception e) { comprueba(false, "campaña: excepción " + e); }
+        try { pruebaPrompts(); } catch (Exception e) { comprueba(false, "prompts: excepción " + e); }
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
     }
 
@@ -668,6 +669,20 @@ public class PruebaMac {
             z.closeEntry();
         }
         return bo.toByteArray();
+    }
+
+    static void pruebaPrompts() {
+        comprueba(Prompts.idDeNombre("Cobranza amable").equals("cobranza-amable") && Prompts.idDeNombre("  ¡Atención, Ñandú! ").equals("atencion-nandu"),
+                "prompts: el id sale del nombre en minúsculas, sin acentos y con guiones");
+        comprueba(Prompts.idDeNombre("***").isEmpty() && Prompts.idDeNombre(null).isEmpty() && Prompts.idDeNombre("a".repeat(60)).length() == 40,
+                "prompts: sin letras ni números no hay id; máximo 40");
+        comprueba(Prompts.idDeNombre("a".repeat(39) + " b").equals("a".repeat(39)), "prompts: no deja un guion colgando al cortar");
+        comprueba(Prompts.baseDe("https://mi.worker.dev/token").equals("https://mi.worker.dev") && Prompts.baseDe("https://mi.worker.dev:8443").equals("https://mi.worker.dev:8443"),
+                "prompts: la base del Worker se saca de la URL (con o sin /token)");
+        comprueba(Prompts.baseDe("http://192.168.1.5:8797/token").isEmpty() && Prompts.baseDe("").isEmpty() && Prompts.baseDe(null).isEmpty() && Prompts.baseDe("no es url").isEmpty(),
+                "prompts: sin https o con una URL rara no se llama a nadie");
+        comprueba(Prompts.explicar("sin_conexion").contains("internet") && Prompts.explicar("worker_sin_prompts").contains("deploy") && Prompts.explicar("xyz").contains("xyz"),
+                "prompts: los errores se explican a la persona");
     }
 
     static void pruebaCampana() throws Exception {

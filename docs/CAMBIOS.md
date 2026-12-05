@@ -152,3 +152,9 @@ Estos avisos se mantienen tal cual, como exige la licencia:
   Necesita `WRITE_SECURE_SETTINGS`: `configurar_app` lo concede con `pm grant`. Prueba manual: `--es cmd depuracion`.
 - Antes de cada llamada de campaña se verifica el ayudante; si no hay ADB local la campaña se detiene sin gastar tokens.
 - Límites: hace falta una red Wi‑Fi (cualquiera); el Bloqueador automático de Samsung hay que dejarlo desactivado; tras reiniciar tarda unos minutos.
+
+## Prompts guardados en el Worker
+
+- El Worker guarda los prompts en su KV (`GET /prompts`, `PUT/DELETE /prompts/<id>`, `PUT /prompts-activo`; mismo `X-Device-Secret` que `/token`; hasta 30 prompts de 1500 caracteres). Código: `token-worker/src/prompts.mjs`.
+- El prompt marcado con ★ se usa como **tarea** en toda llamada que no traiga una propia; si la llamada trae tarea (campañas), manda la de la llamada. Las reglas fijas de Aria mandan siempre. Se necesita **volver a desplegar el Worker** (`npx wrangler deploy` en `token-worker/`).
+- En la app, pestaña Campaña: «Elegir…», «★ Agente», «Guardar este» y «Borrar». «Elegir…» carga el texto en el cuadro del prompt de la campaña.

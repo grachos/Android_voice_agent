@@ -28,6 +28,8 @@
 import SETUP from "./setup.json";
 // @ts-ignore: módulo JS sin tipos
 import { conTarea, limpiarTarea } from "./tarea.mjs";
+// @ts-ignore: módulo JS sin tipos
+import { manejar as manejarPrompts, textoActivo } from "./prompts.mjs";
 
 export interface Env {
   TOPES: KVNamespace;
@@ -119,12 +121,25 @@ function parametros(url: URL, cuerpo: Record<string, unknown>): { modo: Modo; id
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (req.method !== "POST" || url.pathname !== "/token") return noExiste();
+    const esToken = req.method === "POST" && url.pathname === "/token";
+    const esPrompts = url.pathname === "/prompts" || url.pathname === "/prompts-activo" || url.pathname.startsWith("/prompts/");
+    if (!esToken && !esPrompts) return noExiste();
 
     const secreto = req.headers.get("x-device-secret") ?? "";
     if (!env.LAB_DEVICE_SECRET || !secreto || !(await iguales(secreto, env.LAB_DEVICE_SECRET))) {
       registra("rechazo", { motivo: secreto ? "secreto_incorrecto" : "sin_secreto" });
       return noExiste();
+    }
+    if (esPrompts) {
+      // Prompts guardados (src/prompts.mjs): misma autenticación que /token; método o ruta desconocidos → 404.
+      try {
+        const cuerpoTxt = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
+        const r = await manejarPrompts(req.method, url.pathname, cuerpoTxt, env.TOPES, new Date().toISOString());
+        return r ? json(r.status, r.cuerpo) : noExiste();
+      } catch {
+        registra("prompts_error");
+        return json(503, { ok: false, error: "kv_no_responde" });
+      }
     }
     if (!env.GEMINI_API_KEY_AQ) {
       registra("sin_llave");
@@ -150,6 +165,14 @@ export default {
     const { modo, idioma, maxMin } = pedido;
     const tareaLimpia = limpiarTarea(cuerpoApp.tarea) as { ok: boolean; texto?: string; error?: string };
     if (!tareaLimpia.ok) return json(400, { ok: false, error: tareaLimpia.error });
+    // Sin tarea propia en la llamada, rige el prompt que el dueño marcó como activo (si hay; si KV falla, sigue sin él).
+    if (!tareaLimpia.texto) {
+      const activa: string = await textoActivo(env.TOPES);
+      if (activa) {
+        tareaLimpia.texto = activa;
+        registra("tarea_activa", { caracteres: activa.length });
+      }
+    }
     const base0 = (SETUP as unknown as Setups)[modo]?.[idioma]?.[String(maxMin)];
     const setup = base0?.model ? (conTarea(base0, tareaLimpia.texto, idioma) as typeof base0) : base0;
     if (!setup?.model) {

@@ -416,6 +416,29 @@ try {
       "registros: un token por pedido, con su modo, idioma, maxMin y el largo de la tarea (nunca su texto)",
       JSON.stringify(ev),
     );
+    // Prompts guardados: misma puerta que /token; el marcado se usa como tarea cuando la llamada no trae una propia.
+    const sinPuerta = await pide({ metodo: "GET", ruta: "/prompts" });
+    const malPuerta = await pide({ metodo: "GET", ruta: "/prompts", secreto: "otro" });
+    revisa(noExiste(sinPuerta) && noExiste(malPuerta), "/prompts sin secreto o con secreto malo: 404, igual que una ruta que no existe");
+    const TEXTO_P = "Recuerda el pago de la factura 77.";
+    const pp = await pide({ metodo: "PUT", ruta: "/prompts/cobranza", secreto: SECRETO, cuerpo: JSON.stringify({ nombre: "Cobranza", texto: TEXTO_P }) });
+    const pa = await pide({ metodo: "PUT", ruta: "/prompts-activo", secreto: SECRETO, cuerpo: JSON.stringify({ id: "cobranza" }) });
+    const pl = await pide({ metodo: "GET", ruta: "/prompts", secreto: SECRETO });
+    revisa(pp.status === 200 && pa.status === 200 && pl.j?.activo === "cobranza" && pl.j?.prompts?.[0]?.texto === TEXTO_P,
+      "guarda, marca y lista un prompt", `${corto(pp)} · ${corto(pa)} · ${corto(pl)}`);
+    const antesA = mock.stats.tokens.length;
+    const ra = await pide({ secreto: SECRETO });
+    const rb = await pide({ secreto: SECRETO, cuerpo: JSON.stringify({ tarea: "Otra tarea propia" }) });
+    const tkA = mock.stats.tokens.slice(antesA);
+    revisa(ra.status === 200 && rb.status === 200 && tkA.length === 2
+      && tkA[0].hashPrompt === hashDe(conTarea(SETUP.servicios.es["3"], TEXTO_P, "es"))
+      && tkA[1].hashPrompt === hashDe(conTarea(SETUP.servicios.es["3"], "Otra tarea propia", "es")),
+      "sin tarea en la llamada rige el prompt marcado; con tarea propia, manda la de la llamada", `${corto(ra)} · ${corto(rb)}`);
+    const pd = await pide({ metodo: "DELETE", ruta: "/prompts/cobranza", secreto: SECRETO });
+    const rc = await pide({ secreto: SECRETO });
+    const tkC = mock.stats.tokens.slice(antesA + 2);
+    revisa(pd.status === 200 && rc.status === 200 && tkC.length === 1 && tkC[0].hashPrompt === hashDe(SETUP.servicios.es["3"]),
+      "borrado el marcado, vuelve el prompt de siempre", `${corto(pd)} · ${corto(rc)}`);
   });
 
   await conWorker("Errores de Google y tope por día (TOPE_DIA 3; los intentos fallidos cuentan)", { secretos: { LAB_DEVICE_SECRET: SECRETO, GEMINI_API_KEY_AQ: LLAVE_FALLAS }, vars: { GEMINI_BASE: BASE_MOCK, TOPE_DIA: "3" } }, async (s) => {

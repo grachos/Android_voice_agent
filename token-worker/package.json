@@ -7,7 +7,7 @@
   "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "genera-setup": "node ../puente/genera-setup.mjs > src/setup.json.nuevo && mv src/setup.json.nuevo src/setup.json",
-    "prueba": "node prueba-tarea.mjs && node prueba-local.mjs",
+    "prueba": "node prueba-tarea.mjs && node prueba-prompts.mjs && node prueba-local.mjs",
     "desplegar": "wrangler deploy"
   },
   "devDependencies": { "wrangler": "^4" }
