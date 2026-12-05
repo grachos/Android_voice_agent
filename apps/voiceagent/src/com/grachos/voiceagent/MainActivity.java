@@ -524,7 +524,8 @@ public class MainActivity extends Activity {
         resumenProgreso.setText((LlamadaService.Progreso.activa ? "En marcha: llamada " + LlamadaService.Progreso.actual + " de " + t : "Última campaña: " + LlamadaService.Progreso.ahora)
                 + "\n✔ " + LlamadaService.Progreso.contestadas + " contestadas   ✖ " + LlamadaService.Progreso.sinRespuesta + " sin respuesta   ⚠ " + LlamadaService.Progreso.fallos + " fallos"
                 + (LlamadaService.Progreso.activa ? "\n" + LlamadaService.Progreso.ahora : "")
-                + "\nResultados: " + LlamadaService.Progreso.archivo);
+                + "\nResultados: " + LlamadaService.Progreso.archivo
+                + (LlamadaService.Progreso.motivo.isEmpty() ? "" : "\n⚠ " + LlamadaService.Progreso.motivo));
     }
 
     private void mostrarPagina(int k) {

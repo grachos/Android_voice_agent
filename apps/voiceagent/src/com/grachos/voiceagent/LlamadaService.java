@@ -216,7 +216,7 @@ public class LlamadaService extends Service {
     static final class Progreso {
         static volatile boolean activa, detenida;
         static volatile int total, actual, contestadas, sinRespuesta, fallos;
-        static volatile String ahora = "", archivo = "";
+        static volatile String ahora = "", archivo = "", motivo = "";
     }
 
     private volatile boolean campanaActiva;         // hay una campaña de llamadas en marcha: terminar() no cierra el servicio entre llamadas
@@ -2985,7 +2985,7 @@ public class LlamadaService extends Service {
         File res = new File(getExternalFilesDir(null), "campana_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv");
         int contestadas = 0, hechas = 0, fallosSeguidos = 0;
         Progreso.total = cola.size(); Progreso.actual = 0; Progreso.contestadas = 0; Progreso.sinRespuesta = 0; Progreso.fallos = 0;
-        Progreso.detenida = false; Progreso.ahora = "Empezando…"; Progreso.archivo = res.getName(); Progreso.activa = true;
+        Progreso.detenida = false; Progreso.motivo = ""; Progreso.ahora = "Empezando…"; Progreso.archivo = res.getName(); Progreso.activa = true;
         Bitacora.log("Campaña: " + cola.size() + " llamadas (" + (wa ? "WhatsApp" : "teléfono") + "), pausa de " + pausaS + " s. Resultados en " + res.getName() + ".");
         try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(res), java.nio.charset.StandardCharsets.UTF_8)) {
             w.write("numero,etiqueta,resultado,hora,segundos\n");
@@ -2993,6 +2993,11 @@ public class LlamadaService extends Service {
                 Campana.Item it = cola.get(k);
                 actualizarNotificacion("Campaña de Aria", "Llamada " + (k + 1) + " de " + cola.size());
                 Bitacora.log("Campaña: llamada " + (k + 1) + "/" + cola.size() + " a " + it.numero.substring(0, Math.min(4, it.numero.length())) + "… (" + it.etiqueta + ").");
+                if ((wa || cfg.hasExtra(EXTRA_AYUDANTE)) && !prepararAyudanteCampana()) {
+                    Progreso.motivo = "No hay ADB local (el puerto 5555 está apagado). Corre windows\\1_conectar_celular.bat en la PC y empieza de nuevo. No se gastó ningún token.";
+                    Bitacora.log("Campaña: detenida ANTES de llamar a la fila " + (k + 1) + ": no hay ADB local ni ayudante (no gasté tokens).");
+                    break;
+                }
                 Progreso.actual = k + 1;
                 Progreso.ahora = "Llamando a " + it.numero.substring(0, Math.min(4, it.numero.length())) + "… (" + it.etiqueta + ")";
                 long t0 = System.currentTimeMillis();
@@ -3030,6 +3035,23 @@ public class LlamadaService extends Service {
                 }
             });
         }
+    }
+
+    /** ¿Alguien escucha en el puerto del ayudante? */
+    private static boolean ayudanteVivo() {
+        try (java.net.Socket sk = new java.net.Socket()) {
+            sk.connect(new java.net.InetSocketAddress("127.0.0.1", ConexionAyudante.PUERTO), 800);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** Antes de cada llamada de campaña: el ayudante tiene que estar corriendo (se arranca si no); si no se puede, no se llama ni se pide token. */
+    private boolean prepararAyudanteCampana() {
+        if (ayudanteVivo()) return true;
+        Bitacora.log("Campaña: el ayudante no está corriendo; lo arranco antes de llamar.");
+        return arrancarAyudanteLocal(false);
     }
 
     /** Una llamada de la campaña; espera a que termine (contestada, sin respuesta o fallo) y devuelve el resultado. */
