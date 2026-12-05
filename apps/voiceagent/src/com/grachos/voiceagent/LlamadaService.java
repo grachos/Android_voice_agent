@@ -369,6 +369,7 @@ public class LlamadaService extends Service {
                 aplicarConfig(intent);
                 rutaAyudante = true;
                 ayudanteVoip = true;
+                if (intent == null || !intent.hasExtra(EXTRA_SALUDAR)) saludarAlContestar = true; // Aria saluda ella primero al contestar
                 String digitos = numero == null ? "" : numero.replaceAll("[^0-9]", "");
                 if (digitos.length() < 8 || digitos.length() > 15) {
                     Bitacora.log("«llamar_whatsapp» necesita el número con código de país (8 a 15 dígitos, ej. 573001234567). No marqué. "
@@ -2988,6 +2989,7 @@ public class LlamadaService extends Service {
                 aplicarConfig(cfg);
                 numero = it.numero;
                 tareaLlamada = limpiarTarea(it.tarea);
+                if (!cfg.hasExtra(EXTRA_SALUDAR)) saludarAlContestar = true; // Aria saluda primero al contestar, sin esperar un «hola»
                 if (wa) {
                     rutaAyudante = true;
                     ayudanteVoip = true;
@@ -2997,6 +2999,10 @@ public class LlamadaService extends Service {
                 } else {
                     iniciar(MODO_LLAMAR);
                 }
+            } catch (RuntimeException e) {
+                Bitacora.log("Campaña: no pude lanzar la llamada (" + e + ").");
+                resultadoIntento = "fallo";
+                intentoCerrado = true;
             } finally {
                 lanzada.countDown();
             }

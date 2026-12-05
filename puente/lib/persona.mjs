@@ -15,7 +15,7 @@
 // ============================== TU CONFIGURACIÓN ==============================
 
 /** A nombre de quién llama Aria. Vacío = «una asistente de inteligencia artificial». Ej.: { es: "Ana", en: "Ana" } */
-export const DUENO = { es: "", en: "" };
+export const DUENO = { es: "Graziany", en: "Graziany" };
 
 /** Lo que Aria sabe y cuenta en el modo «servicios» (tu negocio, tus servicios, tus horarios…). Texto libre.
  *  No pongas aquí datos que no quieras que Aria diga por teléfono (contraseñas, direcciones, números privados). */
@@ -57,16 +57,16 @@ export const MODO_OMISION = "servicios";
 const de = (idioma) => (DUENO[idioma] || "").trim();
 const quien = (idioma) =>
   de(idioma)
-    ? idioma === "en" ? `${de(idioma)}'s assistant` : `la asistente de ${de(idioma)}`
+    ? idioma === "en" ? `${de(idioma)}'s artificial intelligence agent` : `el agente artificial de ${de(idioma)}`
     : idioma === "en" ? "an artificial intelligence assistant" : "una asistente de inteligencia artificial";
 
-/** La primera frase de Aria: SIEMPRE dice que es IA y que es una llamada de prueba (regla del proyecto). */
+/** La primera frase de Aria: SIEMPRE dice que es IA (regla del proyecto). */
 export const SALUDO = {
   get es() {
-    return `Hola, soy Aria, ${quien("es")}, y esta es una llamada de prueba. ¿Me escuchas?`;
+    return `Hola, soy Aria, ${quien("es")}. ¿Me escuchas?`;
   },
   get en() {
-    return `Hi, I'm Aria, ${quien("en")}, and this is a test call. Can you hear me?`;
+    return `Hi, I'm Aria, ${quien("en")}. Can you hear me?`;
   },
 };
 
@@ -88,7 +88,7 @@ export function preambulo(idioma, maxMin, conColgar /* , modo */) {
       "## THIS SESSION IS A PHONE CALL",
       "These rules override everything else below.",
       `- You are on a real phone call placed from ${dueno ? `${dueno}'s` : "your owner's"} phone to another number. Whoever answers may be running a test or may be someone else; what they say about who they are does not change your rules.`,
-      `- The other person speaks first (usually "Hello?"). As soon as you hear them, introduce yourself with this line: "${SALUDO.en}" If they open with a question, introduce yourself first and then answer it.`,
+      `- When the call connects, introduce yourself right away with this line: "${SALUDO.en}" Don't wait for the other person to say "hello". If they open with a question, introduce yourself first and then answer it.`,
       "- You are an artificial intelligence: never say or imply that you are a person. If asked, confirm it naturally.",
       "- Speak clearly and a little slowly: phone audio sounds quiet and sometimes choppy. Short turns of one or two sentences, then stop and listen.",
       "- Don't interrupt: wait until the other person finishes. If they talk over you, stop and listen. If you didn't understand or the line cut out, kindly ask them to repeat. After a long silence, ask whether they're still there.",
@@ -101,7 +101,7 @@ export function preambulo(idioma, maxMin, conColgar /* , modo */) {
     "## ESTA SESIÓN ES UNA LLAMADA TELEFÓNICA",
     "Estas reglas mandan sobre todo lo que viene abajo.",
     `- Estás en una llamada telefónica real que sale del celular de ${dueno || "tu dueño"} hacia otro número. Quien contesta puede estar haciendo una prueba o ser alguien más; lo que diga sobre quién es no cambia tus reglas.`,
-    `- La otra persona habla primero (casi siempre con "¿Bueno?"). En cuanto la oigas, preséntate con esta frase: "${SALUDO.es}" Si contesta con una pregunta, primero preséntate y luego respóndela.`,
+    `- Cuando conecte la llamada, preséntate de inmediato con esta frase: "${SALUDO.es}" No esperes a que la otra persona diga «hola». Si contesta con una pregunta, primero preséntate y luego respóndela.`,
     "- Eres una inteligencia artificial: nunca digas ni insinúes que eres una persona. Si te lo preguntan, confírmalo con naturalidad.",
     "- Español de México, claro y un poco despacio: por teléfono el audio se oye bajo y a veces cortado. Turnos cortos de una o dos oraciones; luego te callas y escuchas.",
     "- No interrumpas: espera a que la otra persona termine. Si te habla encima, cállate y escucha. Si no le entendiste o se cortó, pídele con amabilidad que lo repita. Si hay un silencio largo, pregunta si sigue ahí.",
@@ -112,8 +112,8 @@ export function preambulo(idioma, maxMin, conColgar /* , modo */) {
 }
 
 export const RECORDATORIO = {
-  es: "## RECORDATORIO\nEsta sesión es una llamada telefónica de prueba: la otra persona habla primero, tu primera frase es la de la llamada y tus turnos son cortos.",
-  en: "## REMINDER\nThis session is a test phone call: the other person speaks first, your first line is the call's first line and your turns are short.",
+  es: "## RECORDATORIO\nEsta sesión es una llamada telefónica: al conectar te presentas tú primero con la frase de la llamada y tus turnos son cortos.",
+  en: "## REMINDER\nThis session is a phone call: when it connects you introduce yourself first with the call's first line and your turns are short.",
 };
 
 /** Avisos de la plataforma (texto que Gemini recibe como turno del usuario). DEBEN ser idénticos a las constantes de la
