@@ -670,6 +670,13 @@ public class PruebaMac {
                 "whatsapp: sonando no hay cronómetro (nadie contestó) y sí botón de colgar");
         String activa = "<hierarchy><node text=\"00:07\" content-desc=\"\" bounds=\"[300,200][420,260]\"/></hierarchy>";
         comprueba(UiWhatsapp.buscar(UiWhatsapp.parsear(activa), UiWhatsapp.CRONOMETRO) != null, "whatsapp: el cronómetro 00:07 indica que contestaron");
+        String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
+                + "    [Call id=aaaa, state=DISCONNECTED, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\n";
+        comprueba("ACTIVE".equals(UiWhatsapp.estadoTelecom(tel)), "whatsapp: Telecom dice ACTIVE cuando la llamada está en curso (salida real del A07)");
+        comprueba("DIALING".equals(UiWhatsapp.estadoTelecom("[Call id=x, state=DIALING, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***"))
+                && UiWhatsapp.estadoTelecom("[Call id=x, state=DISCONNECTED, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***") == null
+                && UiWhatsapp.estadoTelecom("") == null && UiWhatsapp.estadoTelecom(null) == null,
+                "whatsapp: marcando = DIALING; colgada o sin llamada = null");
         comprueba(UiWhatsapp.parsear(null).isEmpty() && UiWhatsapp.parsear("basura").isEmpty(), "whatsapp: un volcado vacío o roto no truena");
     }
 

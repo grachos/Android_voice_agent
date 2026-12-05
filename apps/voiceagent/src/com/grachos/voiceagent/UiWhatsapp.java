@@ -89,4 +89,19 @@ public final class UiWhatsapp {
         }
         return b.toString();
     }
+
+    private static final Pattern LLAMADA_TELECOM = Pattern.compile("state=(\\w+),\\s*tpac=ComponentInfo\\{com\\.whatsapp");
+
+    /** Estado (DIALING, ACTIVE…) de la llamada de WhatsApp en la salida de `dumpsys telecom`; null si no hay ninguna viva. */
+    public static String estadoTelecom(String salida) {
+        String mejor = null;
+        if (salida == null) return null;
+        Matcher m = LLAMADA_TELECOM.matcher(salida);
+        while (m.find()) {
+            String e = m.group(1);
+            if (e.equals("DISCONNECTED") || e.equals("DISCONNECTING") || e.equals("ABORTED")) continue;
+            if (mejor == null || e.equals("ACTIVE")) mejor = e;
+        }
+        return mejor;
+    }
 }

@@ -2231,9 +2231,23 @@ public class LlamadaService extends Service {
             if (voz != null) tocarWa(voz);
             else Bitacora.log("WhatsApp: no salió el menú de llamada; espero por si la llamada empezó sola.");
             waMarcadaPorMi = true;
+            // «Contestaron» = Telecom ve la llamada de WhatsApp (autogestionada) en ACTIVE. La pantalla de llamada no se puede leer
+            // (uiautomator: «could not get idle state»), pero `dumpsys telecom` sí dice el estado.
             long tope = Math.max(10, maxTimbreS) * 1000L;
-            if (esperarWa(UiWhatsapp.CRONOMETRO, 0, Integer.MAX_VALUE, tope) == null) {
-                falloMarcaWa(cancelaMarcaWa ? "cancelado" : "no contestaron en " + (tope / 1000) + " s");
+            long fin = SystemClock.elapsedRealtime() + tope;
+            String estado = null, anterior = "";
+            long sinLlamada = SystemClock.elapsedRealtime();
+            while (SystemClock.elapsedRealtime() < fin && !cancelaMarcaWa) {
+                estado = estadoTelecomWa();
+                String visto = estado == null ? "(sin llamada)" : estado;
+                if (!visto.equals(anterior)) { Bitacora.log("WhatsApp: estado de la llamada en Telecom → " + visto); anterior = visto; }
+                if ("ACTIVE".equals(estado)) break;
+                if (estado != null) sinLlamada = SystemClock.elapsedRealtime();
+                else if (SystemClock.elapsedRealtime() - sinLlamada > 12000) break; // la llamada nunca se creó
+                Thread.sleep(800);
+            }
+            if (!"ACTIVE".equals(estado)) {
+                falloMarcaWa(cancelaMarcaWa ? "cancelado" : estado == null ? "WhatsApp no inició la llamada" : "no contestaron en " + (tope / 1000) + " s");
                 return;
             }
             if (cancelaMarcaWa) { falloMarcaWa("cancelado"); return; }
@@ -2255,19 +2269,26 @@ public class LlamadaService extends Service {
         marcandoWa = false;
     }
 
-    /** Toca «Finalizar llamada» (si no se ve, toca la pantalla para mostrar los controles); último recurso: tecla de colgar. */
+    /** Estado (DIALING, ACTIVE…) de la llamada de WhatsApp según Telecom; null si no hay ninguna. */
+    private String estadoTelecomWa() throws Exception {
+        return UiWhatsapp.estadoTelecom(shellLocal("dumpsys telecom | grep 'tpac=ComponentInfo{com.whatsapp'"));
+    }
+
+    /**
+     * Cuelga la llamada de WhatsApp: primero la tecla de colgar del sistema (Telecom la termina aunque sea autogestionada);
+     * se comprueba con `dumpsys telecom`. Si sigue, intenta el botón «Finalizar llamada» (la pantalla de llamada suele no poder leerse).
+     */
     private void colgarWhatsapp() {
         try {
-            UiWhatsapp.Nodo c = UiWhatsapp.buscar(pantallaWa(), UiWhatsapp.COLGAR);
-            if (c == null) {
-                shellLocal("input tap 360 700");
+            shellLocal("input keyevent KEYCODE_ENDCALL");
+            for (int k = 0; k < 6; k++) {
                 Thread.sleep(500);
-                List<UiWhatsapp.Nodo> pantalla = pantallaWa();
-                c = UiWhatsapp.buscar(pantalla, UiWhatsapp.COLGAR);
-                if (c == null) Bitacora.log("WhatsApp: no vi el botón de colgar. En pantalla: " + UiWhatsapp.resumen(pantalla));
+                if (estadoTelecomWa() == null) { Bitacora.log("WhatsApp: llamada colgada."); return; }
             }
-            if (c != null) { tocarWa(c); Bitacora.log("WhatsApp: llamada colgada."); }
-            else shellLocal("input keyevent KEYCODE_ENDCALL");
+            List<UiWhatsapp.Nodo> pantalla = pantallaWa();
+            UiWhatsapp.Nodo c = UiWhatsapp.buscar(pantalla, UiWhatsapp.COLGAR);
+            if (c != null) { tocarWa(c); Bitacora.log("WhatsApp: toqué «Finalizar llamada»."); return; }
+            Bitacora.log("WhatsApp: no pude colgar sola (la tecla de colgar no la terminó y la pantalla no se puede leer). Cuelga a mano.");
         } catch (Exception e) {
             Bitacora.log("WhatsApp: no pude colgar (" + e + "). Cuelga a mano.");
         }
