@@ -32,3 +32,13 @@ error es información útil: pégalo. Un resultado «éxito» de la API no basta
    Debe imprimir un RMS mayor que cero. El archivo queda en `/data/local/tmp/bajada.wav` (`adb pull` para oírlo).
 
 Reconstruir desde el código: `./construir.sh` (necesita el SDK de Android; ver `preparar_linux.sh`).
+
+## Resultado medido (Samsung Galaxy A07, SM-A075M, MediaTek MT6789, Android 16 / One UI 8, bootloader bloqueado, sin root)
+
+- `isPstnCallAudioInterceptable = true`; con la llamada activa el modo de audio es 2.
+- **Subida (inyección):** `getCallUplinkInjectionAudioTrack` en 48 kHz estéreo → la persona del otro teléfono **oyó el tono**.
+- **Bajada (captura):** `getCallDownlinkExtractionAudioRecord` en 16 kHz mono → RMS ≈ 2975, pico ≈ 13203 con voz real.
+- **Lección clave:** desde `app_process` hay que sustituir `ActivityThread.mInitialApplication` por una `Application` con identidad
+  `com.android.shell`. Si no, `AudioTrack`/`AudioRecord` se identifican como paquete `android` (uid 1000) y AudioFlinger rechaza con
+  `createFromTrustedUidNoPackage … invalid attr … uid: 2000 … packageName: android` (en Java: «Cannot create AudioTrack»).
+- Limitación: solo corre con permisos de `adb shell` (uid 2000), no desde una app normal. Hay que relanzarlo tras reiniciar el teléfono.
