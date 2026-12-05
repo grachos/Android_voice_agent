@@ -36,13 +36,32 @@ elegir_celular() {
     echo "${preferido:-$elegido}"
 }
 
-# Carpeta del SDK de Android: ANDROID_HOME si existe; si no, la de Homebrew (Apple Silicon: /opt/homebrew, Intel: /usr/local).
+# Carpeta del SDK de Android: ANDROID_HOME, luego ANDROID_SDK_ROOT; en macOS la de Homebrew; si no, ~/Android/Sdk (Linux).
 ruta_sdk() {
     if [ -n "${ANDROID_HOME:-}" ]; then echo "$ANDROID_HOME"; return 0; fi
-    local pre
-    pre="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
-    echo "$pre/share/android-commandlinetools"
+    if [ -n "${ANDROID_SDK_ROOT:-}" ]; then echo "$ANDROID_SDK_ROOT"; return 0; fi
+    if [ "$(uname -s)" = "Darwin" ]; then
+        local pre
+        pre="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
+        echo "$pre/share/android-commandlinetools"
+    else
+        echo "$HOME/Android/Sdk"
+    fi
 }
+
+# Carpeta del JDK: JAVA_HOME; en macOS el Temurin 17 de ~/Library; si no, el del javac que haya en el PATH.
+ruta_java() {
+    if [ -n "${JAVA_HOME:-}" ]; then echo "$JAVA_HOME"; return 0; fi
+    local mac="$HOME/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home"
+    if [ "$(uname -s)" = "Darwin" ] && [ -d "$mac" ]; then echo "$mac"; return 0; fi
+    local j
+    j="$(command -v javac 2>/dev/null || true)"
+    [ -n "$j" ] || { echo "No encuentro javac: instala un JDK 17 o define JAVA_HOME." >&2; return 1; }
+    dirname "$(dirname "$(readlink -f "$j")")"
+}
+
+# Fecha de modificación de un archivo en segundos (Linux: stat -c, macOS/BSD: stat -f).
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 
 # id de compilación del kit (no tocar)
 _KIT_ID="4167656e74652049736162656c6c61202d204461766964205275697a2044756172746520287669616a617465636829"

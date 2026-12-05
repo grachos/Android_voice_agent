@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
 # Agente Isabella · Autor: David Ruiz Duarte (viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
 # Lo compartido por las herramientas de llamadas. Se carga con: source "$(dirname "$0")/comun_llamadas.sh"
-export PATH="/opt/homebrew/bin:$PATH"
+[ -d /opt/homebrew/bin ] && export PATH="/opt/homebrew/bin:$PATH"
 LLAMADAS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$LLAMADAS/../.." && pwd)"
 REGISTROS="$LLAMADAS/registros"
@@ -52,7 +52,7 @@ candado_tomar() {   # candado_tomar <id del cel> <guion> [--forzar]
         echo "⚠️  Candado saltado con --forzar (${guion})." >&2
     else
         if [ -s "$EN_CURSO" ]; then
-            edad=$(( $(date +%s) - $(stat -f %m "$EN_CURSO") ))
+            edad=$(( $(date +%s) - $(mtime "$EN_CURSO") ))
             if [ "$edad" -lt 180 ]; then
                 echo "⛔ Candado: hay otra prueba en curso según registros/.en_curso («$(cat "$EN_CURSO")», hace ${edad} s)." >&2
                 echo "   Si de verdad no corre nada: --forzar." >&2

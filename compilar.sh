@@ -13,28 +13,46 @@ DIR="$RAIZ/apps/$APP"
 [ -f "$DIR/app.conf" ] || { echo "No existe $DIR/app.conf" >&2; exit 1; }
 source "$DIR/app.conf"   # NOMBRE, PAQUETE, VERSION_NOMBRE
 
-export JAVA_HOME="${JAVA_HOME:-$HOME/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home}"
+JAVA_HOME="$(ruta_java)"; export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 SDK="$(ruta_sdk)"
-BT="$SDK/build-tools/34.0.0"
+# build-tools 35 si está (su d8 acepta lo que javac 21 genera; el d8 de la 34 falla con «NullPointerException» con JDK 21);
+# si no, la 34 (con JDK 17 funciona).
+BT="$SDK/build-tools/35.0.0"; [ -d "$BT" ] || BT="$SDK/build-tools/34.0.0"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 LLAVE="$RAIZ/llaves/android-voice-agent.jks"
 ALIAS=android-voice-agent
 
-# Llave de firma: es TUYA. Se crea una sola vez en llaves/ (fuera de git). Su contraseña vive en el Llavero de macOS
-# (servicio «android-voice-agent-keystore») y nunca se imprime. Respalda llaves/ : sin esa llave no podrás ACTUALIZAR la
-# app ya instalada (habría que desinstalarla y volver a instalar).
-contrasena_llave() { security find-generic-password -a "$USER" -s android-voice-agent-keystore -w 2>/dev/null; }
+# Llave de firma: es TUYA. Se crea una sola vez en llaves/ (fuera de git). Respáldala: sin ella no podrás ACTUALIZAR la
+# app ya instalada (habría que desinstalarla y volver a instalar). La contraseña nunca se imprime:
+#  - macOS: Llavero (servicio «android-voice-agent-keystore»).
+#  - Linux u otro: la variable KS_PASS, o si no, el archivo llaves/.contrasena_keystore (permiso 600, TEXTO PLANO:
+#    protegido solo por los permisos del sistema; en Windows usa compilar.ps1, que usa DPAPI).
+contrasena_llave() {
+    if command -v security >/dev/null 2>&1; then
+        security find-generic-password -a "$USER" -s android-voice-agent-keystore -w 2>/dev/null
+    elif [ -n "${KS_PASS:-}" ]; then
+        printf '%s' "$KS_PASS"
+    else
+        cat "$RAIZ/llaves/.contrasena_keystore" 2>/dev/null
+    fi
+}
+guardar_contrasena_nueva() {
+    local nueva; nueva="$(openssl rand -base64 24)"
+    if command -v security >/dev/null 2>&1; then
+        security add-generic-password -a "$USER" -s android-voice-agent-keystore -U -w "$nueva"
+    elif [ -z "${KS_PASS:-}" ]; then
+        ( umask 077; printf '%s' "$nueva" > "$RAIZ/llaves/.contrasena_keystore" )
+    fi
+}
 if [ ! -f "$LLAVE" ]; then
     mkdir -p "$RAIZ/llaves"; chmod 700 "$RAIZ/llaves"
-    if ! contrasena_llave >/dev/null; then
-        security add-generic-password -a "$USER" -s android-voice-agent-keystore -U -w "$(openssl rand -base64 24)"
-    fi
+    if [ -z "$(contrasena_llave)" ]; then guardar_contrasena_nueva; fi
     KS_PASS="$(contrasena_llave)" keytool -genkeypair -keystore "$LLAVE" \
         -alias "$ALIAS" -keyalg RSA -keysize 4096 -validity 36500 \
         -dname "CN=Android Voice Agent, OU=Basado en Android Voice Agent de David Ruiz Duarte - viajatech, C=MX" \
         -storepass:env KS_PASS -keypass:env KS_PASS
-    echo "Llave nueva (tuya): $LLAVE  — respáldala; su contraseña quedó en el Llavero de macOS."
+    echo "Llave nueva (tuya): $LLAVE  — respáldala junto con su contraseña."
 fi
 
 # Todo lo intermedio va a una carpeta temporal nueva; solo el APK final queda en apps/<app>/build/.
