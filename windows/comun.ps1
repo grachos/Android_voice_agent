@@ -32,7 +32,12 @@ function Adb-Exe {
 }
 
 # Ejecuta adb y devuelve las líneas de salida (sin \r).
-function Adb { param([Parameter(ValueFromRemainingArguments)]$Args_) & (Adb-Exe) @Args_ 2>&1 | ForEach-Object { "$_".TrimEnd("`r") } }
+# adb escribe mensajes normales («1 file pushed», «Success») por stderr; con 'Stop' PowerShell 5.1 los tomaría por errores.
+function Adb {
+    param([Parameter(ValueFromRemainingArguments)]$Args_)
+    $ErrorActionPreference = 'Continue'
+    & (Adb-Exe) @Args_ 2>&1 | ForEach-Object { "$_".TrimEnd("`r") }
+}
 
 # Id de adb del celular a usar (como elegir_celular de los .sh): con $env:CEL=<serie> ese; si no, el único conectado.
 function Elegir-Celular {
