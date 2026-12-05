@@ -203,6 +203,42 @@ final class Voip {
         return inv(b, "build");
     }
 
+    /** Para el ayudante: lo que la app reproduce (voz de la otra persona), 48 kHz estéreo. Devuelve {política, AudioRecord}. */
+    static Object[] abrirCaptura(Object am, int uid) throws Exception {
+        AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build();
+        Object mix = nuevoMix(reglaUid(uid, "MIX_ROLE_PLAYERS"), f, (Integer) campo(Class.forName("android.media.audiopolicy.AudioMix"), "ROUTE_FLAG_LOOP_BACK"));
+        Object politica = registrar(am, mix);
+        try {
+            AudioRecord g = (AudioRecord) inv(politica, "createAudioRecordSink", mix);
+            if (g == null) throw new IllegalStateException("createAudioRecordSink devolvió null");
+            return new Object[]{politica, g};
+        } catch (Throwable e) {
+            try { inv(am, "unregisterAudioPolicy", politica); } catch (Throwable ignorado) {}
+            throw e instanceof Exception ? (Exception) e : new Exception(e);
+        }
+    }
+
+    /** Para el ayudante: audio que la app recibe como su micrófono, 48 kHz mono. Devuelve {política, AudioTrack}. */
+    static Object[] abrirInyeccion(Object am, int uid) throws Exception {
+        AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+        Object mix = nuevoMix(reglaUid(uid, "MIX_ROLE_INJECTOR"), f, (Integer) campo(Class.forName("android.media.audiopolicy.AudioMix"), "ROUTE_FLAG_LOOP_BACK"));
+        Object politica = registrar(am, mix);
+        try {
+            AudioTrack t = (AudioTrack) inv(politica, "createAudioTrackSource", mix);
+            if (t == null) throw new IllegalStateException("createAudioTrackSource devolvió null");
+            return new Object[]{politica, t};
+        } catch (Throwable e) {
+            try { inv(am, "unregisterAudioPolicy", politica); } catch (Throwable ignorado) {}
+            throw e instanceof Exception ? (Exception) e : new Exception(e);
+        }
+    }
+
+    static void cerrarPolitica(Object am, Object politica) {
+        if (politica != null) try { inv(am, "unregisterAudioPolicy", politica); } catch (Throwable ignorado) {}
+    }
+
     // ---- piezas de la política ----
     static Object reglaUid(int uid, String rol) throws Exception {
         Class<?> rc = Class.forName("android.media.audiopolicy.AudioMixingRule");

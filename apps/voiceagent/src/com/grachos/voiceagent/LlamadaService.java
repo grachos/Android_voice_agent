@@ -172,6 +172,7 @@ public class LlamadaService extends Service {
     private boolean altavozPedido;              // ponerAltavoz pidió el altavoz al sistema: se suelta al terminar
     private String modoPreambulo = Ajustes.MODO_DEFECTO; // --es modo (lo guardado por config, o el de esta orden)
     private boolean rutaClasica;                // --es ruta_clasica 1 (solo esta orden): marcar sin InCallService
+    private boolean ayudanteVoip;               // --es ayudante voip: llamada de WhatsApp (políticas de audio) en vez de llamada por chip
     private boolean rutaAyudante;               // --es ayudante 1 (solo esta orden): fuente/sumidero por el socket del ayudante sin root
     private boolean rutaRaiz;                   // 2.7 --es raiz 1 (solo esta orden): sumidero/fuente por su+tinymix+tinyplay/tinycap
     private boolean saludarAlContestar;         // 2.7 --es saludar 1 (solo esta orden): Aria saluda apenas conecte
@@ -398,6 +399,7 @@ public class LlamadaService extends Service {
         rutaClasica = false;
         rutaRaiz = false;
         rutaAyudante = false;
+        ayudanteVoip = false;
         saludarAlContestar = false;
         wavContestar = null;
         fraseSaludo = null;
@@ -468,10 +470,12 @@ public class LlamadaService extends Service {
             }
         }
         if (intent.hasExtra(EXTRA_AYUDANTE)) {
-            rutaAyudante = "1".equals(valor(intent.getStringExtra(EXTRA_AYUDANTE)));
+            String pedidoAyudante = valor(intent.getStringExtra(EXTRA_AYUDANTE));
+            ayudanteVoip = "voip".equals(pedidoAyudante);
+            rutaAyudante = "1".equals(pedidoAyudante) || ayudanteVoip;
             if (rutaAyudante) {
                 if (rutaRaiz) { rutaRaiz = false; Bitacora.log("«ayudante» y «raiz» a la vez: gana el ayudante (sin root)."); }
-                Bitacora.log("Modo SIN ROOT activo: el audio de la llamada pasa por el ayudante de shell (127.0.0.1:" + ConexionAyudante.PUERTO + ").");
+                Bitacora.log("Modo SIN ROOT activo (" + (ayudanteVoip ? "llamada de WhatsApp/VoIP" : "llamada por chip") + "): el audio pasa por el ayudante de shell (127.0.0.1:" + ConexionAyudante.PUERTO + ").");
             }
         }
         if (intent.hasExtra(EXTRA_SALUDAR)) saludarAlContestar = "1".equals(valor(intent.getStringExtra(EXTRA_SALUDAR)));
@@ -713,8 +717,9 @@ public class LlamadaService extends Service {
         }
 
         if (MODO_PERSONA.equals(modo)) {
-            Bitacora.log("Aria sin llamada: abriendo la sesión de voz para probar antes de marcar.");
-            ponerAltavoz();
+            Bitacora.log(rutaAyudante ? "Aria con el ayudante: abriendo la sesión de voz; el audio entra y sale por la llamada que ya esté activa."
+                    : "Aria sin llamada: abriendo la sesión de voz para probar antes de marcar.");
+            if (!rutaAyudante) ponerAltavoz();
             prepararSesion();
             return;
         }
@@ -2100,7 +2105,7 @@ public class LlamadaService extends Service {
             File dir = getExternalFilesDir(null);
             if (dir == null) { Bitacora.log("Ayudante: no hay carpeta externa de la app para el token."); return null; }
             String token = ConexionAyudante.asegurarToken(dir);
-            return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log);
+            return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log, ayudanteVoip ? "voip" : "");
         } catch (Exception e) {
             Bitacora.log("Ayudante: no pude conectar (" + e.getMessage() + "). ¿Corriste iniciar_ayudante y hay una llamada activa?");
             return null;

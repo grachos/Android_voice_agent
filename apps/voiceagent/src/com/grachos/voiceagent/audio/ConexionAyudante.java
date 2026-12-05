@@ -40,12 +40,13 @@ public final class ConexionAyudante {
     private final DataOutputStream out;
     private final ArrayBlockingQueue<byte[]> bajada = new ArrayBlockingQueue<>(100); // ~2 s de tramas de 20 ms
     private final Diario diario;
+    private final String modo;
     private volatile boolean viva = true;
     private byte[] resto = new byte[0];
     private int restoPos;
 
-    private ConexionAyudante(Socket s, DataOutputStream out, Diario diario) {
-        this.socket = s; this.out = out; this.diario = diario;
+    private ConexionAyudante(Socket s, DataOutputStream out, Diario diario, String modo) {
+        this.socket = s; this.out = out; this.diario = diario; this.modo = modo;
     }
 
     /** Token de la app: se crea una vez en su carpeta externa, donde solo la app y «shell» pueden leerlo. */
@@ -69,21 +70,29 @@ public final class ConexionAyudante {
 
     /** Toma (o abre) la conexión. Lanza IOException con la razón si el ayudante no responde o dice que no. */
     public static synchronized ConexionAyudante tomar(String token, int puerto, Diario diario) throws IOException {
-        if (actual != null && actual.viva) { usos++; return actual; }
+        return tomar(token, puerto, diario, "");
+    }
+
+    /** modo: "" = llamada por chip; "voip" = llamada de WhatsApp (el ayudante usa políticas de audio). */
+    public static synchronized ConexionAyudante tomar(String token, int puerto, Diario diario, String modo) throws IOException {
+        if (actual != null && actual.viva) {
+            if (!actual.modo.equals(modo)) throw new IOException("ya hay una conexión abierta en otro modo (" + actual.modo + ")");
+            usos++; return actual;
+        }
         Socket s = new Socket();
         try {
             s.connect(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), puerto), 1500);
             s.setTcpNoDelay(true);
             s.setSoTimeout(5000);
             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 8192));
-            out.write(("HOLA " + token + "\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(("HOLA " + token + (modo.isEmpty() ? "" : " " + modo) + "\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
             DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream(), 8192));
             String r = linea(in);
             if (r == null) throw new IOException("el ayudante cerró sin responder");
             if (!r.equals("OK")) throw new IOException("el ayudante dijo: " + r);
             s.setSoTimeout(0);
-            final ConexionAyudante c = new ConexionAyudante(s, out, diario);
+            final ConexionAyudante c = new ConexionAyudante(s, out, diario, modo);
             Thread t = new Thread(() -> c.leerBajada(in), "ayudante-lee");
             t.setDaemon(true);
             t.start();

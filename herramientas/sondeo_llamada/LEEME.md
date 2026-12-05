@@ -51,6 +51,13 @@ bajada (16 kHz mono) y recibe la subida (24 kHz mono, la convierte a 48 kHz est�
 Seguridad: solo escucha en loopback y exige el token que la app guarda en `/sdcard/Android/data/com.grachos.voiceagent/files/ayudante_token.txt`.
 La app lo usa con `--es ayudante 1` (ver `docs/CAMBIOS.md`). Solo funciona con una llamada activa.
 
+### Modo WhatsApp en el ayudante
+Con `HOLA <token> voip [paquete]` (la app lo manda con `--es ayudante voip`) el ayudante no usa la API de llamadas por chip:
+registra dos políticas de audio dinámicas (captura de lo que suena de WhatsApp por uid; inyección como micrófono de WhatsApp)
+y las desregistra al terminar. Requisitos: la llamada de WhatsApp ya está en curso y el **micrófono de WhatsApp NO está en silencio**
+en ese celular (si lo está, la voz de Aria no sale). Las llamadas de WhatsApp las inicia la persona; automatizar WhatsApp puede
+ir contra sus términos de uso: úsalo solo con tus propios números.
+
 ## Sonda de llamadas VoIP (WhatsApp) — `voip-info`, `voip-captura`, `voip-tono`
 
 Prueba si el usuario shell (permisos MODIFY_AUDIO_ROUTING y CAPTURE_VOICE_COMMUNICATION_OUTPUT, comprobados `granted=true` en el A07)

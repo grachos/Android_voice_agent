@@ -103,3 +103,7 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - App: `apps/voiceagent/pruebas/correr.sh` pasa Java 178 de 178 y Node 45 de 50. Los 5 fallos de Node ya existían en el
   original; no se corrigieron en esta versión. Las pruebas del perfil de audio usan datos sintéticos
   (`apps/voiceagent/pruebas/datos/sintetico_a72`), no un celular.
+
+### Modo WhatsApp (VoIP) del ayudante
+- `--es ayudante voip` (además de `--es ayudante 1` para llamadas por chip): el ayudante captura/inyecta el audio de `com.whatsapp` con políticas de audio dinámicas (probado con la sonda: captura RMS ~2500 y tono inyectado oído). Sin root. El micrófono de WhatsApp debe estar activo.
+- Pendiente: marcar la llamada de WhatsApp sin tocar el celular, y arrancar el ayudante sin PC.

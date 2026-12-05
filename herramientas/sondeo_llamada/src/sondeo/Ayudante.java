@@ -71,17 +71,42 @@ public final class Ayudante {
         final DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 8192));
         String hola = linea(in);
         String token = leerToken();
-        if (token == null || hola == null || !hola.startsWith("HOLA ")
-                || !MessageDigest.isEqual(hola.substring(5).getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+        String[] palabras = hola == null ? new String[0] : hola.split(" ");
+        if (token == null || palabras.length < 2 || !palabras[0].equals("HOLA")
+                || !MessageDigest.isEqual(palabras[1].getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
             responder(out, "NO token");
             return;
         }
-        final AudioTrack pista = crearPista(am);
-        if (pista == null) { responder(out, "ERR no pude crear la pista de subida (¿hay una llamada activa?)"); return; }
-        final AudioRecord grab = crearGrabadora(am);
-        if (grab == null) { pista.release(); responder(out, "ERR no pude crear la grabadora de bajada (¿hay una llamada activa?)"); return; }
+        // «HOLA token» = llamada por chip · «HOLA token voip [paquete]» = llamada de WhatsApp u otra app VoIP (políticas de audio)
+        final String[] partes = hola.split(" ");
+        final boolean voip = partes.length > 2 && partes[2].equals("voip");
+        final AudioTrack pista; final AudioRecord grab;
+        final Object[] politicas = new Object[2];
+        if (voip) {
+            String paquete = partes.length > 3 ? partes[3] : "com.whatsapp";
+            if (!paquete.matches("[A-Za-z0-9._]{3,100}")) { responder(out, "ERR paquete inválido"); return; }
+            int uid = Voip.uidDe(paquete);
+            if (uid < 0) { responder(out, "ERR no encuentro la app " + paquete); return; }
+            AudioRecord g = null; AudioTrack t = null;
+            try {
+                Object[] c = Voip.abrirCaptura(am, uid); politicas[0] = c[0]; g = (AudioRecord) c[1];
+                Object[] i = Voip.abrirInyeccion(am, uid); politicas[1] = i[0]; t = (AudioTrack) i[1];
+            } catch (Throwable e) {
+                if (g != null) g.release();
+                Voip.cerrarPolitica(am, politicas[0]); Voip.cerrarPolitica(am, politicas[1]);
+                responder(out, "ERR política de audio: " + e);
+                return;
+            }
+            grab = g; pista = t;
+        } else {
+            pista = crearPista(am);
+            if (pista == null) { responder(out, "ERR no pude crear la pista de subida (¿hay una llamada activa?)"); return; }
+            grab = crearGrabadora(am);
+            if (grab == null) { pista.release(); responder(out, "ERR no pude crear la grabadora de bajada (¿hay una llamada activa?)"); return; }
+            politicas[0] = politicas[1] = null;
+        }
         responder(out, "OK");
-        Sondeo.p("app conectada: pista 48 kHz estéreo y grabadora 16 kHz listas");
+        Sondeo.p("app conectada (" + (voip ? "VoIP" : "llamada por chip") + "): pista y grabadora listas");
         s.setSoTimeout(0);
 
         final ArrayBlockingQueue<short[]> cola = new ArrayBlockingQueue<>(200); // ~ 4 s a tramas de 20 ms
@@ -105,7 +130,8 @@ public final class Ayudante {
         Thread bajada = new Thread(() -> {
             try {
                 grab.startRecording();
-                byte[] t = new byte[TRAMA_BAJADA];
+                byte[] t = new byte[voip ? TRAMA_BAJADA * 6 : TRAMA_BAJADA]; // VoIP: 48 kHz estéreo = 6 veces más bytes por 20 ms
+                byte[] mono = new byte[TRAMA_BAJADA];
                 while (vivo[0]) {
                     int leidos = 0;
                     while (leidos < t.length && vivo[0]) {
@@ -114,7 +140,20 @@ public final class Ayudante {
                         leidos += n;
                     }
                     if (leidos < t.length) return;
-                    out.writeByte('D'); out.writeShort(t.length); out.write(t); out.flush();
+                    byte[] enviar = t;
+                    if (voip) { // promedio de 3 muestras y de los 2 canales → 16 kHz mono
+                        for (int i = 0; i < TRAMA_BAJADA / 2; i++) {
+                            int suma = 0;
+                            for (int k = 0; k < 3; k++) {
+                                int base = (i * 3 + k) * 4;
+                                suma += (short) ((t[base] & 0xff) | (t[base + 1] << 8)) + (short) ((t[base + 2] & 0xff) | (t[base + 3] << 8));
+                            }
+                            short v = (short) (suma / 6);
+                            mono[2 * i] = (byte) v; mono[2 * i + 1] = (byte) (v >> 8);
+                        }
+                        enviar = mono;
+                    }
+                    out.writeByte('D'); out.writeShort(enviar.length); out.write(enviar); out.flush();
                 }
             } catch (Exception e) { if (vivo[0]) Sondeo.p("hilo de bajada: " + e); vivo[0] = false; }
         }, "ayudante-bajada");
@@ -130,12 +169,12 @@ public final class Ayudante {
                 in.readFully(datos, 0, largo);
                 if (tipo == 'U') {
                     int muestras = largo / 2;
-                    short[] dos = new short[muestras * 4]; // 24 kHz mono → 48 kHz estéreo (interpolación lineal)
+                    short[] dos = new short[muestras * (voip ? 2 : 4)]; // 24 kHz mono → 48 kHz (estéreo por chip, mono VoIP; interpolación lineal)
                     for (int i = 0; i < muestras; i++) {
                         short x = (short) ((datos[2 * i] & 0xff) | (datos[2 * i + 1] << 8));
                         short medio = (short) ((anterior + x) / 2);
-                        dos[4 * i] = medio; dos[4 * i + 1] = medio;
-                        dos[4 * i + 2] = x; dos[4 * i + 3] = x;
+                        if (voip) { dos[2 * i] = medio; dos[2 * i + 1] = x; }
+                        else { dos[4 * i] = medio; dos[4 * i + 1] = medio; dos[4 * i + 2] = x; dos[4 * i + 3] = x; }
                         anterior = x;
                     }
                     if (!cola.offer(dos, 1, TimeUnit.SECONDS)) Sondeo.p("cola de subida llena: descarto una trama");
@@ -151,6 +190,7 @@ public final class Ayudante {
             grab.release();
             try { pista.pause(); pista.flush(); pista.stop(); } catch (Exception ignorado) {}
             pista.release();
+            Voip.cerrarPolitica(am, politicas[0]); Voip.cerrarPolitica(am, politicas[1]);
         }
     }
 
