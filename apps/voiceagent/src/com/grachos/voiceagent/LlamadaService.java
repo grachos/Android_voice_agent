@@ -2278,8 +2278,13 @@ public class LlamadaService extends Service {
                 shellLocal("am force-stop com.whatsapp");
                 Thread.sleep(2000);
             }
-            shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
-            UiWhatsapp.Nodo llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, waDesdeCero ? 25000 : 12000);
+            // Al abrir WhatsApp de cero, el enlace del chat a veces se pierde y queda la lista de chats: se pide hasta 3 veces.
+            UiWhatsapp.Nodo llamar = null;
+            for (int intento = 1; intento <= 3 && llamar == null && !cancelaMarcaWa; intento++) {
+                if (intento > 1) Bitacora.log("WhatsApp: el chat no abrió; lo pido otra vez (intento " + intento + " de 3).");
+                shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
+                llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, intento == 1 && waDesdeCero ? 15000 : 9000);
+            }
             if (llamar == null) {
                 try { // qué había en pantalla (sin datos de nadie: solo etiquetas de la interfaz)
                     StringBuilder v = new StringBuilder();
@@ -2290,9 +2295,13 @@ public class LlamadaService extends Service {
                 return;
             }
             tocarWa(llamar);
-            UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 100, 700, 5000);
+            // El menú puede traer varias opciones (Llamada, Videollamada, Enlace) o solo una, y no siempre en el mismo lugar.
+            UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 0, Integer.MAX_VALUE, 5000);
             if (voz != null) tocarWa(voz);
-            else Bitacora.log("WhatsApp: no salió el menú de llamada; espero por si la llamada empezó sola.");
+            else {
+                Bitacora.log("WhatsApp: no salió el menú de llamada; espero por si la llamada empezó sola.");
+                try { Bitacora.log("WhatsApp: tras tocar «Llamar» había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
+            }
             waMarcadaPorMi = true;
             // «Contestaron» = Telecom ve la llamada de WhatsApp (autogestionada) en ACTIVE. La pantalla de llamada no se puede leer
             // (uiautomator: «could not get idle state»), pero `dumpsys telecom` sí dice el estado.

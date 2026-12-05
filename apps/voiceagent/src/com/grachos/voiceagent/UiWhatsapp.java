@@ -30,7 +30,7 @@ public final class UiWhatsapp {
     /** Botón de la barra del chat (teléfono): abre el menú Llamada / Videollamada / Enviar enlace. */
     public static final Pattern BOTON_LLAMAR = Pattern.compile("(?i)^(llamar|call)$");
     /** Opción de llamada de voz del menú (no la videollamada ni el enlace). */
-    public static final Pattern OPCION_VOZ = Pattern.compile("(?i)^(llamada|llamada de voz|voice call|audio call|call)$");
+    public static final Pattern OPCION_VOZ = Pattern.compile("(?i)^(llamada|llamada de voz|llamada de audio|llamada de whatsapp|voice call|audio call|whatsapp call|call)$");
     /** Cronómetro de la llamada en curso: solo aparece cuando contestaron. */
     public static final Pattern CRONOMETRO = Pattern.compile("^\\d{1,2}:\\d{2}(:\\d{2})?$");
     public static final Pattern COLGAR = Pattern.compile("(?i)^(finalizar llamada|terminar llamada|colgar|cancelar|cancelar llamada|end call|hang up|cancel)$");
