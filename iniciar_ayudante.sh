@@ -25,6 +25,7 @@ $A shell "CLASSPATH=/data/local/tmp/sondeo.jar setsid nohup app_process /system/
 sleep 2
 if $A shell cat /data/local/tmp/ayudante.log 2>/dev/null | grep -q "escuchando"; then
     echo "✓ Ayudante sin root listo (127.0.0.1:47653). Ahora: llamar con --es ayudante 1 (ver README)."
+    echo "  Ojo: si conectas o desconectas el cable USB después de esto, el ayudante muere. Mejor: por Wi-Fi (adb tcpip 5555 + adb connect IP:5555), cable fuera, y recién entonces este script."
 else
     echo "✗ El ayudante no confirmó que esté escuchando. Su bitácora:" >&2
     $A shell cat /data/local/tmp/ayudante.log >&2 || true

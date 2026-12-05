@@ -16,5 +16,5 @@ Adb -s $d push $jar /data/local/tmp/sondeo.jar | Out-Null
 Adb -s $d shell "CLASSPATH=/data/local/tmp/sondeo.jar setsid nohup app_process /system/bin sondeo.Ayudante </dev/null >/data/local/tmp/ayudante.log 2>&1 &" | Out-Null
 Start-Sleep -Seconds 2
 $log = (Adb -s $d shell cat /data/local/tmp/ayudante.log) -join "`n"
-if ($log -match 'escuchando') { Write-Host '✓ Ayudante sin root listo (127.0.0.1:47653). Ahora: llamar con --es ayudante 1 (ver README).' }
+if ($log -match 'escuchando') { Write-Host '✓ Ayudante sin root listo (127.0.0.1:47653). Ahora: llamar con --es ayudante 1 (ver README).'; Write-Host '  Ojo: si conectas o desconectas el cable USB después de esto, el ayudante muere. Mejor: por Wi-Fi (adb tcpip 5555 + adb connect IP:5555), cable fuera, y recién entonces este script.' }
 else { Write-Host '✗ El ayudante no confirmó que esté escuchando. Su bitácora:'; Write-Host $log; exit 1 }

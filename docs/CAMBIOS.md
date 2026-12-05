@@ -91,7 +91,11 @@ Estos avisos se mantienen tal cual, como exige la licencia:
   **Probado de punta a punta en el A07** (llamada real a otro teléfono, sin root, con `--es ayudante 1 --es saludar 1`):
   Aria saludó y se identificó como IA, la persona del otro lado le respondió, Gemini transcribió lo que dijo
   («Sí, te escucho bien») y Aria colgó tras despedirse. La latencia de respuesta fue de ~1.3–1.7 s en esa llamada. Falta medir la
-  calidad del audio con oído crítico y probar sin cable USB. Además hay 8 pruebas contra un ayudante falso en `PruebaMac`.
+  calidad del audio con oído crítico. Además hay 8 pruebas contra un ayudante falso en `PruebaMac`.
+- **El ayudante muere si cambia la conexión USB después de arrancarlo** (medido en el A07: con `nohup` y con `setsid` desapareció al
+  desconectar el cable, probablemente porque `adbd` se reinicia y su grupo de procesos se mata). Sí sobrevivió y atendió una llamada
+  real sin cable cuando se arrancó **ya por Wi-Fi** (`adb tcpip 5555` una vez con cable → `adb connect IP:5555` → desconectar el
+  cable → `iniciar_ayudante`) y no se tocó el USB después. Tras reiniciar el cel hay que repetirlo todo. Sin esto no hay ruta sin root estable.
 
 ## Pruebas
 
