@@ -2280,15 +2280,20 @@ public class LlamadaService extends Service {
      */
     private void colgarWhatsapp() {
         try {
-            shellLocal("input keyevent KEYCODE_ENDCALL");
-            for (int k = 0; k < 6; k++) {
-                Thread.sleep(500);
-                if (estadoTelecomWa() == null) { Bitacora.log("WhatsApp: llamada colgada."); return; }
+            // Del más suave al más duro; cada paso se comprueba con Telecom. WhatsApp es autogestionada: la tecla de colgar
+            // del sistema no siempre la termina y su pantalla de llamada no se puede leer.
+            String[] pasos = {"input keyevent KEYCODE_ENDCALL", "input keyevent KEYCODE_HEADSETHOOK"};
+            for (String paso : pasos) {
+                shellLocal(paso);
+                for (int k = 0; k < 4; k++) {
+                    Thread.sleep(500);
+                    if (estadoTelecomWa() == null) { Bitacora.log("WhatsApp: llamada colgada (" + paso.substring(paso.lastIndexOf(' ') + 1) + ")."); return; }
+                }
             }
-            List<UiWhatsapp.Nodo> pantalla = pantallaWa();
-            UiWhatsapp.Nodo c = UiWhatsapp.buscar(pantalla, UiWhatsapp.COLGAR);
-            if (c != null) { tocarWa(c); Bitacora.log("WhatsApp: toqué «Finalizar llamada»."); return; }
-            Bitacora.log("WhatsApp: no pude colgar sola (la tecla de colgar no la terminó y la pantalla no se puede leer). Cuelga a mano.");
+            // Último recurso: cerrar WhatsApp a la fuerza. Termina la llamada; WhatsApp vuelve a abrirse solo con el siguiente mensaje o llamada.
+            shellLocal("am force-stop com.whatsapp");
+            Thread.sleep(800);
+            Bitacora.log(estadoTelecomWa() == null ? "WhatsApp: llamada colgada (cerré WhatsApp a la fuerza)." : "WhatsApp: no pude colgar. Cuelga a mano.");
         } catch (Exception e) {
             Bitacora.log("WhatsApp: no pude colgar (" + e + "). Cuelga a mano.");
         }
