@@ -18,7 +18,7 @@ function Ruta-Java {
     if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) { return $env:JAVA_HOME }
     $mio = Join-Path $env:LOCALAPPDATA 'Programs\temurin-17'
     if (Test-Path (Join-Path $mio 'bin\javac.exe')) { return $mio }
-    $j = Get-Command javac -ErrorAction SilentlyContinue
+    $j = Get-Command javac -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($j) { return (Split-Path -Parent (Split-Path -Parent $j.Source)) }
     throw 'No encuentro javac: corre .\windows\preparar_windows.ps1 -AceptoLicencia o define JAVA_HOME (JDK 17).'
 }
@@ -26,8 +26,8 @@ function Ruta-Java {
 function Adb-Exe {
     $p = Join-Path (Ruta-Sdk) 'platform-tools\adb.exe'
     if (Test-Path $p) { return $p }
-    $c = Get-Command adb -ErrorAction SilentlyContinue
-    if ($c) { return $c.Source }
+    $c = Get-Command adb -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return [string]$c.Source }
     throw 'No encuentro adb.exe: corre .\windows\preparar_windows.ps1 -AceptoLicencia.'
 }
 

@@ -14,7 +14,7 @@ Adb -s $d install -r $Apk | ForEach-Object { Write-Host $_ }
 # despues_de_instalar.sh (si existe) usa comandos de adb: se pasa a Git Bash/WSL si hay bash; si no, se avisa.
 $post = Join-Path $Raiz "apps\$App\despues_de_instalar.sh"
 if (Test-Path $post) {
-    $bash = Get-Command bash -ErrorAction SilentlyContinue
+    $bash = Get-Command bash -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($bash) { $env:ADB = "$(Adb-Exe) -s $d"; & bash ($post -replace '\\', '/'); $env:ADB = $null }
     else { Write-Host "Aviso: no hay bash (Git Bash/WSL) para correr despues_de_instalar.sh; mira ese archivo y repite sus comandos de adb a mano." }
 }
