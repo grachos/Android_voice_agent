@@ -2341,7 +2341,7 @@ public class LlamadaService extends Service {
         try {
             // Del más suave al más duro; cada paso se comprueba con Telecom. WhatsApp es autogestionada: la tecla de colgar
             // del sistema no siempre la termina y su pantalla de llamada no se puede leer.
-            String[] pasos = {"input keyevent KEYCODE_ENDCALL", "input keyevent KEYCODE_HEADSETHOOK"};
+            String[] pasos = {"input keyevent KEYCODE_ENDCALL"}; // NO usar HEADSETHOOK: es tecla de medios y arranca Spotify u otro reproductor
             for (String paso : pasos) {
                 shellLocal(paso);
                 for (int k = 0; k < 4; k++) {
