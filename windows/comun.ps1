@@ -24,10 +24,12 @@ function Ruta-Java {
 }
 
 function Adb-Exe {
-    $p = Join-Path (Ruta-Sdk) 'platform-tools\adb.exe'
-    if (Test-Path $p) { return $p }
+    # Primero el adb del PATH (el mismo que usa la persona a mano): dos adb de versiones distintas se reinician el servidor
+    # entre sí y tiran las conexiones Wi-Fi.
     $c = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($c) { return [string]$c.Source }
+    $p = Join-Path (Ruta-Sdk) 'platform-tools\adb.exe'
+    if (Test-Path $p) { return $p }
     throw 'No encuentro adb.exe: corre .\windows\preparar_windows.ps1 -AceptoLicencia.'
 }
 
@@ -42,6 +44,14 @@ function Adb {
 # Id de adb del celular a usar: con $env:CEL=<serie o IP:puerto> ese; si no, el único conectado.
 function Elegir-Celular {
     $lista = @(Adb devices | Select-Object -Skip 1 | ForEach-Object { if ($_ -match '^(\S+)\s+device$') { $Matches[1] } })
+    if ($lista.Count -eq 0) { # se cayó el Wi-Fi: reintenta con la última IP usada (:5555)
+        $ipf = Join-Path $env:TEMP 'voiceagent_ip.txt'
+        $ip = if ($env:CEL -match '^\d+\.\d+\.\d+\.\d+:\d+$') { $env:CEL } elseif (Test-Path $ipf) { ((Get-Content $ipf -TotalCount 1) + '').Trim() + ':5555' } else { '' }
+        if ($ip -match '^\d+\.\d+\.\d+\.\d+:\d+$') {
+            Adb connect $ip | ForEach-Object { Write-Host $_ }
+            $lista = @(Adb devices | Select-Object -Skip 1 | ForEach-Object { if ($_ -match '^(\S+)\s+device$') { $Matches[1] } })
+        }
+    }
     if ($lista.Count -eq 0) { throw 'No hay celular conectado: prende la Depuración inalámbrica (misma red Wi-Fi) o conecta el cable.' }
     $series = @{}; $preferido = $null
     foreach ($d in $lista) {
