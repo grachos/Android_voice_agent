@@ -143,3 +143,12 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - Aria se presenta primero («Hola, soy Aria, el agente artificial de Graziany. ¿Me escuchas?»), sin esperar un «hola».
 - Límite conocido: el puerto 5555 de adb se pierde al reiniciar el celular (o tras una actualización) y hay que prenderlo de nuevo con `windows\1_conectar_celular.bat`.
 
+
+## ADB local sin computadora tras reiniciar (A07, probado)
+
+- **Termux** (de F-Droid) con `android-tools nmap python`, emparejado una vez con Depuración inalámbrica. Scripts en `herramientas/termux/`:
+  `reactivar_5555.sh` (detecta la IP, busca el puerto inalámbrico, hace `adb tcpip 5555`) y `vigilante_5555.sh` (cada 30 s). Arranque con Termux:Boot.
+- La app enciende sola la **Depuración inalámbrica** al arrancar el celular (`ArranqueReceiver` → `Depuracion`) y antes de cada llamada de campaña.
+  Necesita `WRITE_SECURE_SETTINGS`: `configurar_app` lo concede con `pm grant`. Prueba manual: `--es cmd depuracion`.
+- Antes de cada llamada de campaña se verifica el ayudante; si no hay ADB local la campaña se detiene sin gastar tokens.
+- Límites: hace falta una red Wi‑Fi (cualquiera); el Bloqueador automático de Samsung hay que dejarlo desactivado; tras reiniciar tarda unos minutos.
