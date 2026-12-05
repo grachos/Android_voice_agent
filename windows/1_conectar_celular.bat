@@ -4,6 +4,13 @@ cd /d "%~dp0\.."
 echo ============================================================
 echo  CONECTAR EL CELULAR POR WI-FI (despues de reiniciarlo)
 echo ============================================================
+adb devices | findstr ":5555" | findstr /e "device" >nul
+if not errorlevel 1 (
+  echo El celular YA esta conectado por el puerto 5555. No hace falta hacer nada mas.
+  adb devices -l
+  pause
+  exit /b 0
+)
 echo.
 echo En el celular: Ajustes ^> Opciones de desarrollador ^>
 echo   * Depuracion USB: activada
