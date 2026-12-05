@@ -2199,7 +2199,16 @@ public class LlamadaService extends Service {
 
     /** Corre un comando de shell por el ADB local (127.0.0.1:5555) con la llave propia de la app. */
     private String shellLocal(String comando) throws Exception {
-        return AdbLocal.ejecutar(new File(getFilesDir(), "adb_llave.b64"), "127.0.0.1", AdbLocal.PUERTO, comando, 60000, Bitacora::log);
+        // En campaña, si adbd se reinicia un momento (el Wi-Fi o el sistema lo hacen a veces) se reintenta unos segundos antes de rendirse.
+        for (int intento = 1; ; intento++) {
+            try {
+                return AdbLocal.ejecutar(new File(getFilesDir(), "adb_llave.b64"), "127.0.0.1", AdbLocal.PUERTO, comando, 60000, Bitacora::log);
+            } catch (java.net.ConnectException e) {
+                if (!campanaActiva || intento >= 8 || campanaParar) throw e;
+                if (intento == 1) Bitacora.log("ADB local: no responde; reintento unos segundos por si se está reiniciando.");
+                Thread.sleep(3000);
+            }
+        }
     }
 
     /**
