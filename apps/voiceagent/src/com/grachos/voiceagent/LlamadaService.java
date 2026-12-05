@@ -115,6 +115,9 @@ public class LlamadaService extends Service {
     // Claves de los extras de los intents de control.
     static final String EXTRA_CMD = "cmd";       // llamar | solo_marcar | persona | colgar | tono | tono_sostenido | parar_tono | tts | grabar | config | importar_secreto | importar_perfil_audio | estado
     static final String EXTRA_NUMERO = "numero";
+    static final String EXTRA_TAREA = "tarea";    // lo que Aria debe hacer EN ESTA llamada (se suma a sus reglas fijas; máx. 1500 caracteres). No se guarda
+    static final String EXTRA_PAUSA = "pausa_s";  // campaña: segundos entre una llamada y la siguiente (10–600; 30)
+    static final String EXTRA_WHATSAPP = "whatsapp"; // campaña: 1 = llamadas de WhatsApp (como «llamar_whatsapp»); 0 = llamada telefónica
     static final String EXTRA_TOKEN = "token";    // token efímero de Gemini (NUNCA se registra)
     static final String EXTRA_WORKER = "worker";  // URL del Worker que acuña el token
     static final String EXTRA_SECRETO = "secreto"; // secreto del dispositivo (se guarda; no se registra)
@@ -208,6 +211,12 @@ public class LlamadaService extends Service {
     private volatile int trozosVozTirados;      // la cola de voz se llenó y tiró lo más viejo (lo escribe el lector)
 
     // Sesión abierta ANTES de marcar (espec §11.1) y conversación desde la activa.
+    private String tareaLlamada = "";               // «tarea» de esta llamada (la manda el Worker a Gemini); vale solo esta orden
+    private volatile boolean campanaActiva;         // hay una campaña de llamadas en marcha: terminar() no cierra el servicio entre llamadas
+    private volatile boolean campanaParar;          // el dueño pidió parar la campaña (o colgó)
+    private volatile boolean intentoCerrado;        // la llamada que lanzó la campaña ya terminó (contestada o no)
+    private volatile String resultadoIntento = "";  // contestada | no_contesto | fallo | cancelado
+    private volatile boolean errorDeConexion;       // el intento falló porque no hay ADB local / ayudante: no tiene sentido seguir
     private volatile boolean marcandoWa;           // «llamar_whatsapp» está marcando o esperando que contesten
     private volatile boolean cancelaMarcaWa;        // llegó «colgar» mientras se marcaba
     private volatile boolean waMarcadaPorMi;        // la llamada de WhatsApp la marcó esta app: al terminar se cuelga
@@ -363,7 +372,18 @@ public class LlamadaService extends Service {
                 cancelaMarcaWa = false;
                 new Thread(() -> marcarWhatsapp(digitos), "marca-whatsapp").start();
                 break;
+            case "campana":
+                if (campanaActiva) { Bitacora.log("Ya hay una campaña en marcha; ignoro la orden. Párala primero."); break; }
+                if (enCurso || marcandoWa) { Bitacora.log("Hay una llamada en curso; cuelga antes de empezar una campaña."); break; }
+                iniciarCampana(intent);
+                break;
+            case "campana_parar":
+                campanaParar = true;
+                Bitacora.log(campanaActiva ? "Campaña: me detengo después de colgar la llamada en curso." : "No hay campaña en marcha.");
+                if (campanaActiva) { if (marcandoWa) cancelaMarcaWa = true; terminar("campaña detenida"); }
+                break;
             case "colgar":
+                if (campanaActiva) campanaParar = true; // colgar a mano detiene también la campaña: no sigue llamando sola
                 if (marcandoWa) cancelaMarcaWa = true;
                 terminar("orden de colgar");
                 break;
@@ -454,6 +474,7 @@ public class LlamadaService extends Service {
         wsBase = "";
         tokenUrl = "";
         secretoPrueba = "";
+        tareaLlamada = "";
     }
 
     /** `persistir` (solo `config`): la URL del Worker, el techo, el tope de timbre y el modo quedan guardados para las siguientes llamadas. */
@@ -461,6 +482,7 @@ public class LlamadaService extends Service {
         if (intent == null) return;
         if (intent.hasExtra(EXTRA_MODO_PRUEBA)) modoPrueba = "1".equals(valor(intent.getStringExtra(EXTRA_MODO_PRUEBA)));
         if (intent.hasExtra(EXTRA_NUMERO)) numero = intent.getStringExtra(EXTRA_NUMERO);
+        if (intent.hasExtra(EXTRA_TAREA)) tareaLlamada = limpiarTarea(intent.getStringExtra(EXTRA_TAREA));
         if (intent.hasExtra(EXTRA_TOKEN)) token = valor(intent.getStringExtra(EXTRA_TOKEN)); // no se registra
         if (intent.hasExtra(EXTRA_WORKER)) fijarWorker(valor(intent.getStringExtra(EXTRA_WORKER)), persistir);
         if (intent.hasExtra(EXTRA_SECRETO)) {
@@ -1358,7 +1380,8 @@ public class LlamadaService extends Service {
             return null;
         }
         if (modoPrueba) Bitacora.log("MODO PRUEBA: pido token al Worker local en " + Tokens.urlDeToken(url) + ".");
-        Tokens.Resultado r = Tokens.pedirAlWorker(url, secreto, "es", maxMin, modoPreambulo);
+        Tokens.Resultado r = Tokens.pedirAlWorker(url, secreto, "es", maxMin, modoPreambulo, tareaLlamada);
+        if (!tareaLlamada.isEmpty()) Bitacora.log("Tarea de esta llamada: " + tareaLlamada.length() + " caracteres.");
         if (!r.ok()) return null;
         tokenDelWorker = true;
         modeloToken = r.modelo;
@@ -1899,6 +1922,11 @@ public class LlamadaService extends Service {
     private synchronized void terminar(String motivo, boolean noColgar) {
         if (terminada) return;
         terminada = true;
+        if (campanaActiva && resultadoIntento.isEmpty()) {
+            resultadoIntento = enConversacion ? "contestada"
+                    : (motivo.contains("nadie contest") || motivo.contains("sin contestar") || motivo.contains("sigue sonando")) ? "no_contesto"
+                    : campanaParar ? "cancelado" : "fallo";
+        }
         generacionSesion++; // una preparación de sesión en curso ya no abre nada
         marcarAlEstarLista = false;
         estadoLlamada = "ended";
@@ -1931,9 +1959,12 @@ public class LlamadaService extends Service {
         estadoLlamada = "idle";
         enConversacion = false;
         enCurso = false;
-        paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
-        enPrimerPlano = false;
-        stopSelf();
+        if (!campanaActiva) {
+            paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
+            enPrimerPlano = false;
+            stopSelf();
+        }
+        intentoCerrado = true;
     }
 
     /** Un paso de terminar(): si lanza una excepción se anota y se sigue con lo demás. */
@@ -2257,6 +2288,9 @@ public class LlamadaService extends Service {
         } catch (java.net.ConnectException e) {
             Bitacora.log("WhatsApp: " + AdbLocal.AYUDA_TCPIP + ".");
             marcandoWa = false;
+            errorDeConexion = true;
+            resultadoIntento = "fallo";
+            intentoCerrado = true;
         } catch (Exception e) {
             falloMarcaWa("error (" + e + ")");
         }
@@ -2267,6 +2301,8 @@ public class LlamadaService extends Service {
         try { colgarWhatsapp(); } catch (Exception ignorado) {}
         waMarcadaPorMi = false;
         marcandoWa = false;
+        resultadoIntento = cancelaMarcaWa ? "cancelado" : motivo.startsWith("no contestaron") ? "no_contesto" : "fallo";
+        intentoCerrado = true;
     }
 
     /** Estado (DIALING, ACTIVE…) de la llamada de WhatsApp según Telecom; null si no hay ninguna. */
@@ -2861,6 +2897,111 @@ public class LlamadaService extends Service {
                 .build();
     }
 
+    // --- Campaña: una cola de llamadas, una tras otra ---------------------------
+
+    /** La cola la dejó la pantalla en files/campana_cola.txt (ya sin números repetidos ni inválidos). Solo números que aceptaron la llamada. */
+    private void iniciarCampana(Intent intent) {
+        List<Campana.Item> cola;
+        try {
+            File f = new File(getFilesDir(), "campana_cola.txt");
+            cola = Campana.cargar(new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Bitacora.log("Campaña: no pude leer la cola (" + e.getMessage() + ").");
+            return;
+        }
+        if (cola.isEmpty()) { Bitacora.log("Campaña: la cola está vacía; no marqué."); return; }
+        final boolean wa = "1".equals(valor(intent.getStringExtra(EXTRA_WHATSAPP)));
+        final int pausa = Math.max(10, Math.min(600, parseInt(intent.getStringExtra(EXTRA_PAUSA), 30)));
+        campanaActiva = true;
+        campanaParar = false;
+        final List<Campana.Item> items = cola;
+        new Thread(() -> correrCampana(items, wa, pausa, intent), "campana").start();
+    }
+
+    private void correrCampana(List<Campana.Item> cola, boolean wa, int pausaS, Intent cfg) {
+        File res = new File(getExternalFilesDir(null), "campana_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv");
+        int contestadas = 0, hechas = 0, fallosSeguidos = 0;
+        Bitacora.log("Campaña: " + cola.size() + " llamadas (" + (wa ? "WhatsApp" : "teléfono") + "), pausa de " + pausaS + " s. Resultados en " + res.getName() + ".");
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(res), java.nio.charset.StandardCharsets.UTF_8)) {
+            w.write("numero,etiqueta,resultado,hora,segundos\n");
+            for (int k = 0; k < cola.size() && !campanaParar; k++) {
+                Campana.Item it = cola.get(k);
+                actualizarNotificacion("Campaña de Aria", "Llamada " + (k + 1) + " de " + cola.size());
+                Bitacora.log("Campaña: llamada " + (k + 1) + "/" + cola.size() + " a " + it.numero.substring(0, Math.min(4, it.numero.length())) + "… (" + it.etiqueta + ").");
+                long t0 = System.currentTimeMillis();
+                String r;
+                try { r = intentarLlamada(it, wa, cfg); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+                long seg = (System.currentTimeMillis() - t0) / 1000;
+                hechas++;
+                if ("contestada".equals(r)) contestadas++;
+                w.write(Campana.filaResultado(it, r, new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()), seg) + "\n");
+                w.flush();
+                Bitacora.log("Campaña: resultado «" + r + "» (" + seg + " s).");
+                if (errorDeConexion) { Bitacora.log("Campaña: detenida porque no hay ADB local (" + AdbLocal.AYUDA_TCPIP + ")."); break; }
+                fallosSeguidos = "fallo".equals(r) ? fallosSeguidos + 1 : 0;
+                if (fallosSeguidos >= 3) { Bitacora.log("Campaña: detenida por 3 fallos técnicos seguidos (no cuentan los que no contestaron)."); break; }
+                try {
+                    for (int s = 0; s < pausaS && k < cola.size() - 1 && !campanaParar; s++) Thread.sleep(1000);
+                } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+            }
+        } catch (IOException e) {
+            Bitacora.log("Campaña: no pude escribir los resultados (" + e.getMessage() + ").");
+        } finally {
+            Bitacora.log("Campaña terminada: " + hechas + " de " + cola.size() + " llamadas hechas, " + contestadas + " contestadas" + (campanaParar ? " (detenida)" : "") + ".");
+            campanaActiva = false;
+            enAccion(() -> {
+                if (!enCurso && !marcandoWa) {
+                    paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
+                    enPrimerPlano = false;
+                    stopSelf();
+                }
+            });
+        }
+    }
+
+    /** Una llamada de la campaña; espera a que termine (contestada, sin respuesta o fallo) y devuelve el resultado. */
+    private String intentarLlamada(Campana.Item it, boolean wa, Intent cfg) throws InterruptedException {
+        resultadoIntento = "";
+        intentoCerrado = false;
+        errorDeConexion = false;
+        final java.util.concurrent.CountDownLatch lanzada = new java.util.concurrent.CountDownLatch(1);
+        enAccion(() -> {
+            try {
+                prepararOrden();
+                aplicarConfig(cfg);
+                numero = it.numero;
+                tareaLlamada = limpiarTarea(it.tarea);
+                if (wa) {
+                    rutaAyudante = true;
+                    ayudanteVoip = true;
+                    marcandoWa = true;
+                    cancelaMarcaWa = false;
+                    new Thread(() -> marcarWhatsapp(it.numero), "marca-whatsapp").start();
+                } else {
+                    iniciar(MODO_LLAMAR);
+                }
+            } finally {
+                lanzada.countDown();
+            }
+        });
+        lanzada.await();
+        // Tope duro: techo de la llamada + timbre + margen. Si algo se atora, se corta y se sigue.
+        long limite = SystemClock.elapsedRealtime() + (Math.max(1, maxMin) * 60L + Math.max(10, maxTimbreS) + 180L) * 1000L;
+        while (!intentoCerrado) {
+            if (SystemClock.elapsedRealtime() > limite) {
+                Bitacora.log("Campaña: la llamada pasó el tope de tiempo; la corto.");
+                if (marcandoWa) cancelaMarcaWa = true;
+                enAccion(() -> terminar("tope de tiempo de la campaña"));
+                Thread.sleep(3000);
+                if (resultadoIntento.isEmpty()) resultadoIntento = "fallo";
+                break;
+            }
+            Thread.sleep(500);
+        }
+        String r = resultadoIntento;
+        return r.isEmpty() ? "fallo" : r;
+    }
+
     private void actualizarNotificacion(String titulo, String texto) {
         getSystemService(NotificationManager.class).notify(ID_NOTIFICACION, notificacion(titulo, texto));
     }
@@ -2876,6 +3017,11 @@ public class LlamadaService extends Service {
     static boolean hayLlamada() {
         LlamadaService s = activo;
         return s != null && ("active".equals(s.estadoLlamada) || "dialing".equals(s.estadoLlamada));
+    }
+
+    private static String limpiarTarea(String s) {
+        String t = valor(s).replace("\r\n", "\n").replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ");
+        return t.length() > Campana.TAREA_MAX ? t.substring(0, Campana.TAREA_MAX) : t;
     }
 
     private static String valor(String s) {

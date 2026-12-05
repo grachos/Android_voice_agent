@@ -116,7 +116,7 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 ## Pendientes pedidos por el dueño (no implementados)
 1. Marcar la llamada de WhatsApp sin tocar el celular.
 2. Opción «WhatsApp» (modo `--es ayudante voip`) en la pantalla de la app.
-3. Campañas desde la app: subir un Excel con teléfonos (y datos por fila) más un prompt de lo que Aria hará en cada llamada. Solo números con permiso (regla 4 de AGENTS.md); respetar topes de gasto y presentación como IA.
+3. (Hecho, ver «Campañas») Excel/CSV + prompt por llamada.
 4. Guardar prompts en una base de datos, y marcar cuál usa el agente.
 5. Arrancar el ayudante tras un reinicio sin PC (Termux + depuración inalámbrica; no probado).
 6. Seis candados de `apps/voiceagent/pruebas` (lado Node) fallan desde antes de este trabajo (sistemaAviso, activaReal, Ruta.decidir, «Sistema:», «Grabar», EXTRA_START_CALL_WITH_SPEAKERPHONE): revisar si son candados desactualizados.
@@ -129,3 +129,11 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 ### Estado de «marcar WhatsApp» (A07, probado)
 - Funciona de punta a punta: marca solo, detecta que contestaron (Telecom ACTIVE), Aria conversa y se despide, y la llamada se corta en el A07.
 - Límite conocido: la pantalla de llamada de WhatsApp no se puede leer (`uiautomator dump` → «could not get idle state», ni con las animaciones en 0), y ENDCALL/HEADSETHOOK no terminan sus llamadas. El colgado es `am force-stop com.whatsapp`: en el A07 corta la llamada, pero el otro teléfono tarda unos segundos en notarlo. Mejora pendiente: colgado limpio (p. ej. con la notificación de llamada en curso).
+
+### Campañas: Excel/CSV + prompt por llamada
+- Tarjeta «Campaña» en la app: cargas un `.xlsx` o `.csv` (primera hoja; fila 1 = títulos; máx. 200 filas y 8 MB), escribes el prompt de lo que hará Aria con `{{columna}}` para meter datos de cada fila (ej. «Habla con {{nombre}} sobre {{tema}}»), código de país (para números de 10 dígitos) y pausa entre llamadas (10–600 s).
+- La app detecta la columna de teléfonos (título «Teléfono/Celular/Número/WhatsApp…» o la que parezca), quita filas sin número válido y repetidos, y muestra el conteo y la primera llamada. «Empezar campaña» pide confirmar («Sí, todos aceptaron»): solo números que aceptaron la llamada (regla 4 de AGENTS.md).
+- Llama una por una (WhatsApp si la casilla está marcada; si no, por teléfono), con el techo de minutos de cada llamada. Se detiene sola si no hay ADB local o tras 3 fallos técnicos seguidos (los que no contestan no cuentan). «Colgar» o «Detener campaña» la paran. Resultados en `Android/data/com.grachos.voiceagent/files/campana_<fecha>.csv` (numero, etiqueta, resultado, hora, segundos).
+- El prompt viaja en el cuerpo del pedido de token al Worker (`tarea`, máx. 1500 caracteres) y se añade al final de las instrucciones de Aria bajo «TAREA DE ESTA LLAMADA», con la advertencia de que las reglas fijas (presentarse como IA, topes, etc.) mandan. Hay que **redesplegar el Worker** (`cd token-worker; npx wrangler deploy`). Una llamada suelta también acepta `--es tarea "..."`.
+- Probado: lector de `.xlsx`/CSV, plantillas y cola (`apps/voiceagent/pruebas`), y el Worker (74 pruebas). **No probado en el celular**.
+

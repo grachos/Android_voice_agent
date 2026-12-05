@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { arrancaMock } from "../puente/mock-live.mjs";
 import { MODOS, PROHIBIDAS } from "../puente/lib/persona.mjs";
+import { conTarea, TAREA_MAX } from "./src/tarea.mjs";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const { values: op } = parseArgs({
@@ -267,8 +268,8 @@ try {
     revisa(noExiste(r), "con el secreto y un carácter de más: 404", corto(r));
     r = await pide({ secreto: SECRETO, cuerpo: "{idioma" });
     revisa(r.status === 400 && r.j?.error === "json_invalido", "cuerpo que no es JSON: 400 json_invalido", corto(r));
-    r = await pide({ secreto: SECRETO, cuerpo: JSON.stringify({ idioma: "es", relleno: "x".repeat(2000) }) });
-    revisa(r.status === 400 && r.j?.error === "cuerpo_grande", "cuerpo de más de 1 KB: 400 cuerpo_grande", corto(r));
+    r = await pide({ secreto: SECRETO, cuerpo: JSON.stringify({ idioma: "es", relleno: "x".repeat(9000) }) });
+    revisa(r.status === 400 && r.j?.error === "cuerpo_grande", "cuerpo de más de 8 KB: 400 cuerpo_grande", corto(r));
     r = await pide({ secreto: SECRETO, cuerpo: "[1,2]" });
     revisa(r.status === 400 && r.j?.error === "json_invalido", "cuerpo JSON que no es un objeto: 400 json_invalido", corto(r));
     const malos = [
@@ -397,11 +398,22 @@ try {
       "los tres modos amarran lo mismo salvo el prompt: modelo, voz, colgar, transcripciones y la VAD de una llamada",
       JSON.stringify(tk.map((t) => [t.modelo, t.setup.length, t.vad])),
     );
+    // La tarea de una llamada (cuerpo.tarea) se amarra al final del prompt; una tarea mala se rechaza sin gastar tope.
+    const antesT = mock.stats.tokens.length;
+    const tarea = "Pregunta si ya recibió el paquete 123 y\nanota su respuesta. Ñandú, café y 😀.";
+    const rt = await pide({ ruta: "/token?modo=persona", secreto: SECRETO, cuerpo: JSON.stringify({ tarea }) });
+    const tkT = mock.stats.tokens.slice(antesT);
+    revisa(rt.status === 200 && tkT.length === 1 && tkT[0].hashPrompt === hashDe(conTarea(SETUP.persona.es["3"], tarea, "es")),
+      "con tarea: el prompt que le llega a Google es EXACTAMENTE el de persona/es/3 más la tarea al final", `${corto(rt)} · ${tkT[0]?.hashPrompt?.slice(0, 12)}`);
+    const rl = await pide({ secreto: SECRETO, cuerpo: JSON.stringify({ tarea: "x".repeat(TAREA_MAX + 1) }) });
+    const rn = await pide({ secreto: SECRETO, cuerpo: JSON.stringify({ tarea: 5 }) });
+    revisa(rl.status === 400 && rl.j?.error === "tarea_larga" && rn.status === 400 && rn.j?.error === "tarea_invalida" && mock.stats.tokens.length === antesT + 1,
+      "tarea de más de 1500 caracteres o que no es texto: 400 sin gastar tope ni llegar a Google", `${corto(rl)} · ${corto(rn)}`);
     await espera(300);
     const ev = eventos(s.texto).filter((x) => x.evt === "token");
     revisa(
-      ev.map((x) => `${x.modo}/${x.idioma}/${x.maxMin}`).join() === casos.map(([, , modo, idioma, maxMin]) => `${modo}/${idioma}/${maxMin}`).join(),
-      "registros: un token por pedido, con su modo, idioma y maxMin",
+      ev.map((x) => `${x.modo}/${x.idioma}/${x.maxMin}/${x.tarea}`).join() === [...casos.map(([, , modo, idioma, maxMin]) => `${modo}/${idioma}/${maxMin}/0`), `persona/es/3/${tarea.length}`].join(),
+      "registros: un token por pedido, con su modo, idioma, maxMin y el largo de la tarea (nunca su texto)",
       JSON.stringify(ev),
     );
   });
@@ -458,6 +470,7 @@ try {
   const dirFaltante = path.join(raiz, "setup-faltante");
   fs.mkdirSync(dirFaltante);
   fs.copyFileSync(MAIN, path.join(dirFaltante, "index.ts"));
+  fs.copyFileSync(path.join(path.dirname(MAIN), "tarea.mjs"), path.join(dirFaltante, "tarea.mjs"));
   fs.writeFileSync(path.join(dirFaltante, "setup.json"), JSON.stringify({ servicios: { es: { 3: SETUP.servicios.es["3"] }, en: {} } }));
   const cfgFaltante = (() => {
     const ruta = copiaConfig("wrangler-setup-faltante.json");

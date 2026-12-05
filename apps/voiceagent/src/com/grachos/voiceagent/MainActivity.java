@@ -5,6 +5,7 @@ package com.grachos.voiceagent;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -72,6 +73,13 @@ public class MainActivity extends Activity {
     private EditText gananciaTts, preenfasis, ditherTts, softclipKnee, prefillMs, hpfHz;
     private LinearLayout panelAvanzado;
     private final int[] idsModo = new int[Ajustes.MODOS.length];
+
+    // Campaña: Excel/CSV + prompt por llamada.
+    private static final int PEDIR_ARCHIVO = 41;
+    private EditText promptCampana, paisCampana, pausaCampana;
+    private TextView resumenCampana;
+    private Campana.Tabla tablaCampana;
+    private String archivoCampana = "";
 
     private int iFuente = 0, iUso = 0;
 
@@ -248,6 +256,24 @@ public class MainActivity extends Activity {
         btnConfirmar = boton(t1, "", OK, v -> confirmarMarcar());
         btnConfirmar.setVisibility(View.GONE);
 
+        // --- Campaña ---
+        LinearLayout tc = tarjeta(raiz, "Campaña: Excel o CSV + qué hará Aria en cada llamada");
+        texto(tc, "Carga un Excel (.xlsx) o CSV con una columna de teléfonos y las que quieras. En el prompt escribe {{columna}} para meter el dato de cada fila (ej. {{nombre}}). Aria llama una por una, solo a números que aceptaron recibir la llamada. Usa la casilla de WhatsApp de arriba para llamar por WhatsApp.", 12, SUAVE);
+        promptCampana = campo(tc, "Prompt de cada llamada (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
+                prefsUi.getString("ui_campana_prompt", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        promptCampana.setMinLines(4);
+        promptCampana.setGravity(Gravity.TOP);
+        LinearLayout filaC = filaHorizontal(tc);
+        paisCampana = campoEnFila(filaC, "Código de país (para números de 10 dígitos)", prefsUi.getString("ui_campana_pais", "57"), InputType.TYPE_CLASS_NUMBER, 1);
+        pausaCampana = campoEnFila(filaC, "Pausa entre llamadas (s)", prefsUi.getString("ui_campana_pausa", "30"), InputType.TYPE_CLASS_NUMBER, 1);
+        boton(tc, "Cargar Excel o CSV", TARJETA_BOTON, v -> elegirArchivoCampana());
+        resumenCampana = texto(tc, "Sin archivo cargado.", 12, TEXTO);
+        boton(tc, "Empezar campaña", ACENTO, v -> pedirCampana());
+        boton(tc, "Detener campaña", COLGAR, v -> {
+            cancelarConfirmacion(null);
+            enviar("campana_parar");
+        });
+
         // --- Token ---
         LinearLayout tt = tarjeta(raiz, "Token de Aria (la llave nunca va al cel)");
         token = campo(tt, "Token efímero (se pega o llega por adb; no se guarda)", "", InputType.TYPE_CLASS_TEXT);
@@ -402,21 +428,127 @@ public class MainActivity extends Activity {
         enviar(cmd);
     }
 
+    private void elegirArchivoCampana() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/comma-separated-values",
+                "text/plain", "application/csv", "application/octet-stream"});
+        startActivityForResult(i, PEDIR_ARCHIVO);
+    }
+
+    @Override
+    protected void onActivityResult(int codigo, int resultado, Intent datos) {
+        super.onActivityResult(codigo, resultado, datos);
+        if (codigo != PEDIR_ARCHIVO || resultado != RESULT_OK || datos == null || datos.getData() == null) return;
+        final android.net.Uri uri = datos.getData();
+        resumenCampana.setText("Leyendo el archivo…");
+        new Thread(() -> {
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[16384];
+                for (int l; in != null && (l = in.read(b)) > 0; ) {
+                    o.write(b, 0, l);
+                    if (o.size() > Campana.MAX_BYTES) throw new java.io.IOException("El archivo es muy grande (máximo 8 MB).");
+                }
+                Campana.Tabla t = Campana.leer(o.toByteArray());
+                ui.post(() -> { tablaCampana = t; archivoCampana = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment(); pintarResumenCampana(); });
+            } catch (Exception e) {
+                ui.post(() -> { tablaCampana = null; resumenCampana.setText("No pude leer el archivo: " + e.getMessage()); });
+            }
+        }, "leer-campana").start();
+    }
+
+    private void guardarAjustesCampana() {
+        getSharedPreferences(Tokens.PREFS, MODE_PRIVATE).edit()
+                .putString("ui_campana_prompt", promptCampana.getText().toString())
+                .putString("ui_campana_pais", valor(paisCampana, "57"))
+                .putString("ui_campana_pausa", valor(pausaCampana, "30"))
+                .apply();
+    }
+
+    /** Arma la cola con el prompt actual. Null si falta el archivo, el prompt o la columna de teléfonos. */
+    private Campana.Cola colaDeCampana() {
+        if (tablaCampana == null) { resumenCampana.setText("Primero carga un Excel o CSV."); return null; }
+        int col = Campana.columnaTelefono(tablaCampana);
+        if (col < 0) { resumenCampana.setText("No encuentro la columna de teléfonos: ponle «Teléfono» o «Celular» al título."); return null; }
+        String prompt = promptCampana.getText().toString().trim();
+        if (prompt.isEmpty()) { resumenCampana.setText("Escribe el prompt: qué hará Aria en cada llamada."); return null; }
+        return Campana.armar(tablaCampana, col, prompt, valor(paisCampana, ""));
+    }
+
+    private void pintarResumenCampana() {
+        if (tablaCampana == null) return;
+        int col = Campana.columnaTelefono(tablaCampana);
+        StringBuilder sb = new StringBuilder(archivoCampana + ": " + tablaCampana.filas.size() + " filas, columnas: " + tablaCampana.columnas);
+        if (tablaCampana.ignoradasPorTope > 0) sb.append("\n(Solo se leen las primeras ").append(Campana.MAX_FILAS).append("; se ignoraron ").append(tablaCampana.ignoradasPorTope).append(".)");
+        if (col < 0) sb.append("\nNo encuentro la columna de teléfonos: ponle «Teléfono» o «Celular» al título.");
+        else {
+            sb.append("\nTeléfonos en «").append(tablaCampana.columnas.get(col)).append("».");
+            String prompt = promptCampana.getText().toString().trim();
+            if (!prompt.isEmpty()) {
+                Campana.Cola c = Campana.armar(tablaCampana, col, prompt, valor(paisCampana, ""));
+                sb.append("\nSe llamará a ").append(c.items.size()).append(" números");
+                if (c.invalidos > 0) sb.append("; ").append(c.invalidos).append(" filas sin número válido");
+                if (c.repetidos > 0) sb.append("; ").append(c.repetidos).append(" repetidos");
+                sb.append('.');
+                if (!c.placeholdersSinColumna.isEmpty()) sb.append("\nOJO: el prompt usa ").append(c.placeholdersSinColumna).append(" y no hay esa columna.");
+                if (!c.items.isEmpty()) sb.append("\nPrimera llamada → ").append(Confirmacion.numeroLegible(c.items.get(0).numero)).append(":\n").append(c.items.get(0).tarea);
+            }
+        }
+        resumenCampana.setText(sb.toString());
+    }
+
+    /** Pide confirmación con el conteo: una campaña llama sola, así que no basta un toque. */
+    private void pedirCampana() {
+        guardarAjustesCampana();
+        pintarResumenCampana();
+        final Campana.Cola cola = colaDeCampana();
+        if (cola == null) return;
+        if (cola.items.isEmpty()) { resumenCampana.setText("No hay ningún número válido en el archivo. No marqué."); return; }
+        final boolean wa = chkWhatsapp.isChecked();
+        new AlertDialog.Builder(this)
+                .setTitle("¿Empezar la campaña?")
+                .setMessage("Aria llamará a " + cola.items.size() + " números, uno tras otro, " + (wa ? "por WhatsApp" : "por teléfono")
+                        + ", con pausa de " + valor(pausaCampana, "30") + " s y techo de " + valor(maxmin, "3") + " min por llamada.\n\n"
+                        + "Hazlo solo si TODAS esas personas aceptaron recibir la llamada de una IA. Aria siempre se presenta como asistente virtual.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Sí, todos aceptaron", (d, w) -> empezarCampana(cola))
+                .show();
+    }
+
+    private void empezarCampana(Campana.Cola cola) {
+        try {
+            java.nio.file.Files.write(new java.io.File(getFilesDir(), "campana_cola.txt").toPath(),
+                    Campana.guardar(cola.items).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            Bitacora.log("No pude guardar la cola de la campaña (" + e.getMessage() + "). No marqué.");
+            return;
+        }
+        enviar("campana");
+    }
+
     /** Arma el intent de control y arranca el servicio (la Activity está visible: el FGS de micrófono es válido). */
     private void enviar(String cmd) {
         Intent i = new Intent(this, LlamadaService.class);
         i.putExtra(LlamadaService.EXTRA_CMD, cmd);
-        if ("llamar".equals(cmd) || "solo_marcar".equals(cmd) || "persona".equals(cmd)) {
-            i.putExtra(LlamadaService.EXTRA_NUMERO, valor(numero, ""));
+        boolean campana = "campana".equals(cmd);
+        if ("llamar".equals(cmd) || "solo_marcar".equals(cmd) || "persona".equals(cmd) || campana) {
+            if (!campana) i.putExtra(LlamadaService.EXTRA_NUMERO, valor(numero, ""));
+            else {
+                i.putExtra(LlamadaService.EXTRA_PAUSA, valor(pausaCampana, "30"));
+                if (chkWhatsapp.isChecked()) i.putExtra(LlamadaService.EXTRA_WHATSAPP, "1");
+            }
             i.putExtra(LlamadaService.EXTRA_MAXMIN, valor(maxmin, "3"));
             i.putExtra(LlamadaService.EXTRA_FUENTE, FUENTES[iFuente]);
             i.putExtra(LlamadaService.EXTRA_USO, USOS[iUso]);
             i.putExtra(LlamadaService.EXTRA_MODO, modoElegido());
             String t = valor(token, "");
             String w = valor(worker, "");
-            if (!t.isEmpty()) i.putExtra(LlamadaService.EXTRA_TOKEN, t);
+            if (!t.isEmpty() && !campana) i.putExtra(LlamadaService.EXTRA_TOKEN, t); // el token de un solo uso no sirve para una cola
             if (!w.isEmpty()) i.putExtra(LlamadaService.EXTRA_WORKER, w);
-            if (grabaLaOrden(cmd)) i.putExtra(LlamadaService.EXTRA_GRABAR, "1");
+            if (!campana && grabaLaOrden(cmd)) i.putExtra(LlamadaService.EXTRA_GRABAR, "1");
             if (chkSinBocina.isChecked()) i.putExtra(LlamadaService.EXTRA_BOCINA, "0"); // 2.6: solo esta orden
             if (chkWhatsapp.isChecked()) i.putExtra(LlamadaService.EXTRA_AYUDANTE, "voip"); // WhatsApp: gana sobre el chip
             else if (chkAyudante.isChecked()) i.putExtra(LlamadaService.EXTRA_AYUDANTE, "1");  // sin root: gana sobre el Modo RAÍZ

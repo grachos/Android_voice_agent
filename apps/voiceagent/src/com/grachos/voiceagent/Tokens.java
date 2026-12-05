@@ -83,7 +83,12 @@ final class Tokens {
      * aplica la tabla de §2.1: a lo más UN reintento, con la espera que diga la tabla.
      */
     static Resultado pedirAlWorker(String urlWorker, String secretoDispositivo, String idioma, int maxMin, String modo) {
-        Resultado r = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo);
+        return pedirAlWorker(urlWorker, secretoDispositivo, idioma, maxMin, modo, "");
+    }
+
+    /** Con la tarea de ESTA llamada (hasta 1500 caracteres; el Worker la amarra al final del prompt, sin pasar sobre las reglas fijas). */
+    static Resultado pedirAlWorker(String urlWorker, String secretoDispositivo, String idioma, int maxMin, String modo, String tarea) {
+        Resultado r = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea);
         if (r.ok() || r.reintentarEnSeg < 0) return r;
         Bitacora.log("Token: reintento único en " + r.reintentarEnSeg + " s.");
         try {
@@ -92,7 +97,7 @@ final class Tokens {
             Thread.currentThread().interrupt();
             return new Resultado("", "", r.error, r.http, -1);
         }
-        Resultado r2 = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo);
+        Resultado r2 = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea);
         if (r2.ok()) return r2;
         Bitacora.log("Token: el reintento también falló (" + r2.error + "); no hay otro.");
         return new Resultado("", "", r2.error, r2.http, -1);
@@ -122,9 +127,15 @@ final class Tokens {
 
     /** El mismo pedido en el cuerpo, para el Worker viejo (solo lee `idioma` de aquí). */
     static String cuerpoDelPedido(String idioma, int maxMin, String modo) {
+        return cuerpoDelPedido(idioma, maxMin, modo, "");
+    }
+
+    static String cuerpoDelPedido(String idioma, int maxMin, String modo, String tarea) {
         try {
-            return new JSONObject().put("idioma", lengua(idioma)).put("max_min", Ajustes.limitar(maxMin))
-                    .put("modo", Ajustes.modoOPorDefecto(modo)).toString();
+            JSONObject j = new JSONObject().put("idioma", lengua(idioma)).put("max_min", Ajustes.limitar(maxMin))
+                    .put("modo", Ajustes.modoOPorDefecto(modo));
+            if (tarea != null && !tarea.trim().isEmpty()) j.put("tarea", tarea); // solo en el cuerpo: es larga y no va en la URL
+            return j.toString();
         } catch (Exception e) {
             return "{\"idioma\":\"es\"}"; // claves fijas: no pasa
         }
@@ -150,7 +161,7 @@ final class Tokens {
         return fechaServidorMs > 0 ? ahoraCelMs + (expiraMs - fechaServidorMs) - 1000 : expiraMs;
     }
 
-    private static Resultado pedirUnaVez(String urlWorker, String secreto, String idioma, int maxMin, String modo) {
+    private static Resultado pedirUnaVez(String urlWorker, String secreto, String idioma, int maxMin, String modo, String tarea) {
         HttpURLConnection con = null;
         try {
             URL url = new URL(urlConParametros(urlWorker, idioma, maxMin, modo));
@@ -162,7 +173,7 @@ final class Tokens {
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json");
             con.setRequestProperty("X-Device-Secret", secreto);
-            byte[] cuerpo = cuerpoDelPedido(idioma, maxMin, modo).getBytes("UTF-8");
+            byte[] cuerpo = cuerpoDelPedido(idioma, maxMin, modo, tarea).getBytes("UTF-8");
             con.setFixedLengthStreamingMode(cuerpo.length);
             try (OutputStream os = con.getOutputStream()) {
                 os.write(cuerpo);
@@ -228,6 +239,8 @@ final class Tokens {
         switch (error) {
             case "no_existe": return "secreto o URL mal (el Worker no distingue cuál). No reintento.";
             case "idioma_invalido":
+            case "tarea_larga":
+            case "tarea_invalida":
             case "max_min_invalido":
             case "modo_invalido": return "parámetro fuera de rango: error de la app. No reintento.";
             case "setup_faltante": return "al Worker le falta esa variante del setup (falta redesplegarlo). No reintento.";

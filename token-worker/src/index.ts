@@ -26,6 +26,8 @@
  *   token.mjs): la sesión no sirve después. REST v1beta, como pide la guía.
  */
 import SETUP from "./setup.json";
+// @ts-ignore: módulo JS sin tipos
+import { conTarea, limpiarTarea } from "./tarea.mjs";
 
 export interface Env {
   TOPES: KVNamespace;
@@ -49,7 +51,7 @@ const MAX_MIN_OMISION = 3;
 const MODOS: readonly Modo[] = ["servicios", "persona", "flexible"];
 const MODO_OMISION: Modo = "servicios";
 const MAX_MIN_TOPE = 5;
-const MAX_CUERPO = 1024;
+const MAX_CUERPO = 8192; // cabe la tarea de una llamada (hasta 1500 caracteres, con acentos y emojis)
 const BASE_GOOGLE = "https://generativelanguage.googleapis.com";
 
 const json = (status: number, cuerpo: unknown, extra: Record<string, string> = {}) =>
@@ -146,7 +148,10 @@ export default {
     const pedido = parametros(url, cuerpoApp);
     if ("error" in pedido) return json(400, { ok: false, error: pedido.error });
     const { modo, idioma, maxMin } = pedido;
-    const setup = (SETUP as unknown as Setups)[modo]?.[idioma]?.[String(maxMin)];
+    const tareaLimpia = limpiarTarea(cuerpoApp.tarea) as { ok: boolean; texto?: string; error?: string };
+    if (!tareaLimpia.ok) return json(400, { ok: false, error: tareaLimpia.error });
+    const base0 = (SETUP as unknown as Setups)[modo]?.[idioma]?.[String(maxMin)];
+    const setup = base0?.model ? (conTarea(base0, tareaLimpia.texto, idioma) as typeof base0) : base0;
     if (!setup?.model) {
       // src/setup.json no trae esa variante: se generó con otra versión de token.mjs. Falla cerrado, sin gastar tope.
       registra("setup_faltante", { modo, idioma, maxMin });
@@ -227,7 +232,7 @@ export default {
       registra("gemini_sin_token");
       return json(502, { ok: false, error: "gemini_sin_token" });
     }
-    registra("token", { modo, idioma, maxMin, ms: Date.now() - t0, hoy: nDia + 1, tope_dia: topeDia });
+    registra("token", { modo, idioma, maxMin, tarea: (tareaLimpia.texto ?? "").length, ms: Date.now() - t0, hoy: nDia + 1, tope_dia: topeDia });
     return json(200, {
       ok: true,
       token: nombre,

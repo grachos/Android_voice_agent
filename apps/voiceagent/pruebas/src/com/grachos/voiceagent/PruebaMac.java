@@ -473,6 +473,7 @@ public class PruebaMac {
         pruebaAyudante();
         pruebaAdbLocal();
         pruebaUiWhatsapp();
+        try { pruebaCampana(); } catch (Exception e) { comprueba(false, "campaña: excepción " + e); }
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
     }
 
@@ -650,6 +651,62 @@ public class PruebaMac {
     }
 
     /** UiWhatsapp con volcados parecidos a los reales del A07 (chat de un negocio, menú de llamada, llamada en curso). */
+    static byte[] xlsxFalso() throws Exception {
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(bo)) {
+            String ns = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+            z.putNextEntry(new java.util.zip.ZipEntry("xl/sharedStrings.xml"));
+            z.write(("<sst " + ns + "><si><t>Nombre</t></si><si><t>Teléfono</t></si><si><t>Deuda</t></si><si><t>Ana</t></si><si><r><t>Luis </t></r><r><t>Pérez</t></r></si></sst>").getBytes("UTF-8"));
+            z.closeEntry();
+            z.putNextEntry(new java.util.zip.ZipEntry("xl/worksheets/sheet1.xml"));
+            z.write(("<worksheet " + ns + "><sheetData>"
+                    + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c><c r=\"C1\" t=\"s\"><v>2</v></c></row>"
+                    + "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>3</v></c><c r=\"B2\"><v>5.73117257953E11</v></c><c r=\"C2\"><v>150000</v></c></row>"
+                    + "<row r=\"3\"><c r=\"A3\" t=\"s\"><v>4</v></c><c r=\"C3\"><v>20</v></c></row>"
+                    + "<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>Eva</t></is></c><c r=\"B4\" t=\"inlineStr\"><is><t>311 725 7953</t></is></c></row>"
+                    + "</sheetData></worksheet>").getBytes("UTF-8"));
+            z.closeEntry();
+        }
+        return bo.toByteArray();
+    }
+
+    static void pruebaCampana() throws Exception {
+        Campana.Tabla t = Campana.leer(xlsxFalso());
+        comprueba(t.columnas.equals(java.util.Arrays.asList("Nombre", "Teléfono", "Deuda")) && t.filas.size() == 3, "campaña: lee el .xlsx (títulos y 3 filas)");
+        comprueba(t.filas.get(0).get(1).equals("573117257953") && t.filas.get(1).get(1).isEmpty() && t.filas.get(1).get(0).equals("Luis Pérez"),
+                "campaña: número en notación científica, celda vacía y texto con formato");
+        int col = Campana.columnaTelefono(t);
+        comprueba(col == 1, "campaña: detecta la columna «Teléfono»");
+        Campana.Cola c = Campana.armar(t, col, "Cobra a {{nombre}} la deuda de {{ DEUDA }}. {{noexiste}}", "57");
+        comprueba(c.items.size() == 1 && c.invalidos == 1 && c.repetidos == 1 && c.items.get(0).numero.equals("573117257953"),
+                "campaña: 1 llamada; fila sin número descartada; Eva (10 dígitos + código 57) es el mismo número que Ana → repetido");
+        comprueba(c.items.get(0).tarea.equals("Cobra a Ana la deuda de 150000."), "campaña: {{columna}} se sustituye sin importar mayúsculas y lo desconocido queda vacío");
+        comprueba(c.placeholdersSinColumna.contains("noexiste"), "campaña: avisa de {{noexiste}} sin columna");
+        byte[] csv = "\uFEFFnombre;celular\r\n\"Pérez, Juan\";3001234567\r\nMaría;abc\r\n".getBytes("UTF-8");
+        Campana.Tabla t2 = Campana.leer(csv);
+        Campana.Cola c2 = Campana.armar(t2, Campana.columnaTelefono(t2), "Hola {{nombre}}", "57");
+        comprueba(c2.items.size() == 1 && c2.invalidos == 1 && c2.items.get(0).numero.equals("573001234567") && c2.items.get(0).tarea.equals("Hola Pérez, Juan"),
+                "campaña: CSV con BOM, punto y coma y comillas");
+        boolean fallo = false;
+        try { Campana.leer("solo titulos\n".getBytes("UTF-8")); } catch (java.io.IOException e) { fallo = true; }
+        comprueba(fallo, "campaña: un archivo sin filas de datos da error claro");
+        StringBuilder g = new StringBuilder("tel\n");
+        for (int i = 0; i < 250; i++) g.append("3001").append(String.format("%06d", i)).append('\n');
+        Campana.Tabla t3 = Campana.leer(g.toString().getBytes("UTF-8"));
+        comprueba(t3.filas.size() == Campana.MAX_FILAS && t3.ignoradasPorTope == 50, "campaña: tope de 200 filas");
+        Campana.Cola c4 = Campana.armar(t3, 0, new String(new char[3000]).replace('\0', 'x'), "");
+        java.util.List<Campana.Item> ida = new java.util.ArrayList<>();
+        ida.add(new Campana.Item("573001234567", "Línea 1\nLínea 2\tcon tab y %", "Ana, \"la\" jefa"));
+        ida.add(new Campana.Item("12", "numero malo", "x"));
+        java.util.List<Campana.Item> vuelta = Campana.cargar(Campana.guardar(ida));
+        comprueba(vuelta.size() == 1 && vuelta.get(0).tarea.equals("Línea 1\nLínea 2\tcon tab y %") && vuelta.get(0).etiqueta.equals("Ana, \"la\" jefa"),
+                "campaña: la cola va y vuelve por archivo con saltos de línea y comillas; un número malo no pasa");
+        comprueba(Campana.filaResultado(ida.get(0), "contestada", "2026-12-05 10:00:00", 42).equals("573001234567,\"Ana, \"\"la\"\" jefa\",contestada,2026-12-05 10:00:00,42")
+                && Campana.campoCsv("=HYPERLINK(\"x\")").startsWith("\"'="),
+                "campaña: fila de resultados CSV y celdas que parecen fórmula quedan neutralizadas");
+        comprueba(c4.items.get(0).tarea.length() == Campana.TAREA_MAX, "campaña: la tarea por fila se recorta al tope del Worker");
+    }
+
     static void pruebaUiWhatsapp() {
         String chat = "<hierarchy><node index=\"0\" text=\"\" content-desc=\"Atr&#225;s\" bounds=\"[0,71][90,161]\"/>"
                 + "<node text=\"\" content-desc=\"Llamar\" clickable=\"true\" bounds=\"[555,71][645,161]\"/>"
