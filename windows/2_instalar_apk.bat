@@ -9,7 +9,7 @@ echo.
 set "SERIE="
 for /f "tokens=1" %%a in ('adb devices ^| findstr /e "device"') do if not defined SERIE set "SERIE=%%a"
 if defined SERIE (
-  echo Celular ya conectado: %SERIE%
+  echo Celular ya conectado: !SERIE!
 ) else (
   set "IP="
   if exist "%TEMP%\voiceagent_ip.txt" set /p IP=<"%TEMP%\voiceagent_ip.txt"
