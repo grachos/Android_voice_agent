@@ -54,7 +54,14 @@ $VersionCodigo = [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 60)
 function Ejecuta { param($Exe, [string[]]$Argumentos) & $Exe @Argumentos; if ($LASTEXITCODE) { throw "$Exe falló ($LASTEXITCODE)" } }
 
 Ejecuta "$BT\aapt2.exe" @('compile', '--dir', "$Dir\res", '-o', "$T\res.zip")
-Ejecuta "$BT\aapt2.exe" @('link', '-o', "$T\base.apk", '-I', $AndroidJar, '--manifest', "$Dir\AndroidManifest.xml", '-R', "$T\res.zip",
+# El ayudante sin root (sondeo.jar) viaja dentro de la app: así la app puede arrancarlo sola (ADB local) sin computadora.
+New-Item -ItemType Directory -Force "$T\assets" | Out-Null
+if ($App -eq 'voiceagent') {
+    $jarAyudante = Join-Path $Raiz 'herramientas\sondeo_llamada\sondeo.jar'
+    if (-not (Test-Path $jarAyudante)) { throw "Falta $jarAyudante" }
+    Copy-Item $jarAyudante "$T\assets\sondeo.jar"
+}
+Ejecuta "$BT\aapt2.exe" @('link', '-o', "$T\base.apk", '-I', $AndroidJar, '-A', "$T\assets", '--manifest', "$Dir\AndroidManifest.xml", '-R', "$T\res.zip",
     '--java', "$T\gen", '--auto-add-overlay', '--min-sdk-version', '34', '--target-sdk-version', '34',
     '--version-code', "$VersionCodigo", '--version-name', $conf['VERSION_NOMBRE'])
 

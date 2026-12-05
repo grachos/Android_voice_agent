@@ -38,6 +38,7 @@ import android.telecom.TelecomManager;
 import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyManager;
 
+import com.grachos.voiceagent.audio.AdbLocal;
 import com.grachos.voiceagent.audio.FuenteAudio;
 import com.grachos.voiceagent.audio.ConexionAyudante;
 import com.grachos.voiceagent.audio.FuenteAyudante;
@@ -359,6 +360,12 @@ public class LlamadaService extends Service {
             case "grabar":
                 if (intent != null && intent.hasExtra(EXTRA_FUENTE)) fuenteMic = fuenteDe(intent.getStringExtra(EXTRA_FUENTE));
                 diagGrabar();
+                break;
+            case "iniciar_ayudante":
+                new Thread(() -> arrancarAyudanteLocal(true), "arranca-ayudante").start();
+                break;
+            case "parar_ayudante":
+                new Thread(this::pararAyudanteLocal, "para-ayudante").start();
                 break;
             case "importar_secreto":
                 importarSecreto();
@@ -2099,17 +2106,71 @@ public class LlamadaService extends Service {
         }
     }
 
-    /** Conexión con el ayudante sin root; null (y la razón en la bitácora) si no responde o no hay llamada activa. */
-    private ConexionAyudante conectarAyudante() {
+    /** Conexión con el ayudante sin root; null (y la razón en la bitácora) si no responde o no hay llamada activa.
+     *  Si el ayudante no está corriendo (nadie escucha en su puerto), intenta arrancarlo UNA vez con el ADB local. */
+    private synchronized ConexionAyudante conectarAyudante() {
         try {
             File dir = getExternalFilesDir(null);
             if (dir == null) { Bitacora.log("Ayudante: no hay carpeta externa de la app para el token."); return null; }
             String token = ConexionAyudante.asegurarToken(dir);
-            return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log, ayudanteVoip ? "voip" : "");
+            String modoAyudante = ayudanteVoip ? "voip" : "";
+            try {
+                return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log, modoAyudante);
+            } catch (java.net.ConnectException sinAyudante) {
+                Bitacora.log("Ayudante: no estaba corriendo; intento arrancarlo desde la app (ADB local).");
+                if (!arrancarAyudanteLocal(false)) return null;
+                return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log, modoAyudante);
+            }
         } catch (Exception e) {
-            Bitacora.log("Ayudante: no pude conectar (" + e.getMessage() + "). ¿Corriste iniciar_ayudante y hay una llamada activa?");
+            Bitacora.log("Ayudante: no pude conectar (" + e.getMessage() + "). ¿Hay una llamada activa?");
             return null;
         }
+    }
+
+    private static final String JAR_AYUDANTE_TMP = "/data/local/tmp/sondeo.jar";
+    private static final String LOG_AYUDANTE_TMP = "/data/local/tmp/ayudante.log";
+
+    /** Corre un comando de shell por el ADB local (127.0.0.1:5555) con la llave propia de la app. */
+    private String shellLocal(String comando) throws Exception {
+        return AdbLocal.ejecutar(new File(getFilesDir(), "adb_llave.b64"), "127.0.0.1", AdbLocal.PUERTO, comando, 60000, Bitacora::log);
+    }
+
+    /**
+     * Arranca el ayudante sin root sin computadora: saca sondeo.jar de los assets, lo deja donde «shell» lo lee y lo lanza
+     * por el ADB local. Requiere adbd en TCP (adb tcpip 5555, una vez tras cada reinicio) y, la primera vez, aceptar la llave en el cel.
+     * @param avisaSiFalla true cuando lo pidió la persona con «iniciar_ayudante» (explica el requisito si falla).
+     */
+    private synchronized boolean arrancarAyudanteLocal(boolean avisaSiFalla) {
+        try {
+            File dir = getExternalFilesDir(null);
+            if (dir == null) { Bitacora.log("Ayudante: no hay carpeta externa de la app."); return false; }
+            File jar = new File(dir, "sondeo.jar");
+            try (java.io.InputStream in = getAssets().open("sondeo.jar"); java.io.FileOutputStream o = new java.io.FileOutputStream(jar)) {
+                byte[] b = new byte[16384];
+                for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+            }
+            String origen = "/sdcard/Android/data/" + getPackageName() + "/files/sondeo.jar";
+            shellLocal("pkill -f '[s]ondeo.Ayudante'");
+            String copia = shellLocal("rm -f " + JAR_AYUDANTE_TMP + "; cp " + origen + " " + JAR_AYUDANTE_TMP + " && echo copiado");
+            if (!copia.contains("copiado")) { Bitacora.log("Ayudante: no pude copiar el jar (" + copia.trim() + ")."); return false; }
+            String salida = shellLocal("CLASSPATH=" + JAR_AYUDANTE_TMP + " setsid nohup app_process /system/bin sondeo.Ayudante </dev/null >"
+                    + LOG_AYUDANTE_TMP + " 2>&1 & sleep 2; cat " + LOG_AYUDANTE_TMP);
+            if (salida.contains("escuchando")) { Bitacora.log("Ayudante sin root arrancado desde la app (127.0.0.1:" + ConexionAyudante.PUERTO + ")."); return true; }
+            Bitacora.log("Ayudante: no confirmó que esté escuchando. Su bitácora: " + salida.trim());
+            return false;
+        } catch (java.net.ConnectException e) {
+            Bitacora.log("Ayudante: " + AdbLocal.AYUDA_TCPIP + ".");
+            return false;
+        } catch (Exception e) {
+            Bitacora.log("Ayudante: no pude arrancarlo desde la app (" + e + ")." + (avisaSiFalla ? " Revisa que aceptaste «¿Permitir depuración USB?» en el cel." : ""));
+            return false;
+        }
+    }
+
+    private void pararAyudanteLocal() {
+        try { shellLocal("pkill -f '[s]ondeo.Ayudante'"); Bitacora.log("Ayudante apagado."); }
+        catch (java.net.ConnectException e) { Bitacora.log("Ayudante: " + AdbLocal.AYUDA_TCPIP + "."); }
+        catch (Exception e) { Bitacora.log("Ayudante: no pude apagarlo (" + e + ")."); }
     }
 
     private FuenteAudio construirGrabadora(int fuente, int rate) {

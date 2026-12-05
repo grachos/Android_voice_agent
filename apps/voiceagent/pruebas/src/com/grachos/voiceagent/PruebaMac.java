@@ -471,6 +471,7 @@ public class PruebaMac {
                 "modos: persona, servicios y flexible; lo demás → servicios");
         pruebaPerfilAudio(c);
         pruebaAyudante();
+        pruebaAdbLocal();
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
     }
 
@@ -546,6 +547,104 @@ public class PruebaMac {
             ss.close();
         } catch (Exception e) {
             comprueba(false, "ayudante: prueba falló con " + e);
+        }
+    }
+
+    // ---- adbd FALSO para probar AdbLocal ----
+    static int leeLE(byte[] h, int o) { return (h[o] & 0xff) | (h[o + 1] & 0xff) << 8 | (h[o + 2] & 0xff) << 16 | (h[o + 3] & 0xff) << 24; }
+    static void adbEscribe(java.io.OutputStream o, int cmd, int a0, int a1, byte[] d) throws Exception {
+        java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        h.putInt(cmd).putInt(a0).putInt(a1).putInt(d.length).putInt(0).putInt(cmd ^ 0xffffffff);
+        o.write(h.array()); o.write(d); o.flush();
+    }
+    /** {cmd, a0, a1, datos} */
+    static Object[] adbLee(java.io.DataInputStream in) throws Exception {
+        byte[] h = new byte[24]; in.readFully(h);
+        byte[] d = new byte[leeLE(h, 12)]; in.readFully(d);
+        return new Object[]{leeLE(h, 0), leeLE(h, 4), leeLE(h, 8), d};
+    }
+
+    /** AdbLocal contra un «adbd» falso que verifica la firma, el formato de la llave pública y el servicio shell. */
+    static void pruebaAdbLocal() {
+        try {
+            final java.net.ServerSocket ss = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"));
+            final java.security.interfaces.RSAPublicKey[] conocida = {null};
+            final String[] fallo = {null};
+            final int[] vistas = {0, 0}; // [0] pidió aceptar llave, [1] entró con llave conocida
+            Thread falso = new Thread(() -> {
+                try {
+                    for (int vez = 0; vez < 2; vez++) {
+                        java.net.Socket sk = ss.accept();
+                        java.io.DataInputStream in = new java.io.DataInputStream(sk.getInputStream());
+                        java.io.OutputStream out = sk.getOutputStream();
+                        Object[] m = adbLee(in);
+                        if ((Integer) m[0] != 0x4e584e43) { fallo[0] = "no empezó con CNXN"; break; }
+                        byte[] token = new byte[20]; new java.security.SecureRandom().nextBytes(token);
+                        adbEscribe(out, 0x48545541, 1, 0, token);
+                        m = adbLee(in);
+                        byte[] firma = (byte[]) m[3];
+                        boolean ok = false;
+                        if (conocida[0] != null) {
+                            java.security.Signature v = java.security.Signature.getInstance("NONEwithRSA");
+                            v.initVerify(conocida[0]);
+                            v.update(new byte[]{0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14}); v.update(token);
+                            ok = v.verify(firma);
+                        }
+                        if (ok) vistas[1]++;
+                        else {
+                            adbEscribe(out, 0x48545541, 1, 0, token);
+                            m = adbLee(in);
+                            if ((Integer) m[1] != 3) { fallo[0] = "esperaba la llave pública"; break; }
+                            String b64 = new String((byte[]) m[3], "US-ASCII").split(" ")[0];
+                            byte[] st = java.util.Base64.getDecoder().decode(b64);
+                            byte[] nb = new byte[256], rrb = new byte[256];
+                            for (int i = 0; i < 256; i++) { nb[255 - i] = st[8 + i]; rrb[255 - i] = st[8 + 256 + i]; }
+                            java.math.BigInteger n = new java.math.BigInteger(1, nb), rr = new java.math.BigInteger(1, rrb);
+                            java.math.BigInteger e = java.math.BigInteger.valueOf(leeLE(st, 8 + 512));
+                            int n0 = leeLE(st, 4);
+                            boolean formato = leeLE(st, 0) == 64 && st.length == 524
+                                    && ((long) n0 * (n.longValue() & 0xffffffffL) & 0xffffffffL) == 0xffffffffL
+                                    && rr.equals(java.math.BigInteger.ONE.shiftLeft(4096).mod(n)) && e.intValue() == 65537;
+                            java.security.interfaces.RSAPublicKey pub = (java.security.interfaces.RSAPublicKey)
+                                    java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.RSAPublicKeySpec(n, e));
+                            java.security.Signature v = java.security.Signature.getInstance("NONEwithRSA");
+                            v.initVerify(pub);
+                            v.update(new byte[]{0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14}); v.update(token);
+                            if (!v.verify(firma)) { fallo[0] = "la firma del token no verifica con la llave enviada"; break; }
+                            if (!formato) { fallo[0] = "el formato de la llave pública de adb no cuadra"; break; }
+                            conocida[0] = pub; vistas[0]++;
+                        }
+                        adbEscribe(out, 0x4e584e43, 0x01000001, 4096, "device::\0".getBytes());
+                        m = adbLee(in);
+                        String svc = new String((byte[]) m[3], "UTF-8");
+                        if ((Integer) m[0] != 0x4e45504f || !svc.equals("shell:echo hola\0")) { fallo[0] = "OPEN inesperado: " + svc; break; }
+                        adbEscribe(out, 0x59414b4f, 7, (Integer) m[1], new byte[0]);
+                        adbEscribe(out, 0x45545257, 7, (Integer) m[1], "ho".getBytes());
+                        adbLee(in); // OKAY
+                        adbEscribe(out, 0x45545257, 7, (Integer) m[1], "la\n".getBytes());
+                        adbLee(in); // OKAY
+                        adbEscribe(out, 0x45534c43, 7, (Integer) m[1], new byte[0]);
+                        sk.close();
+                    }
+                } catch (Exception e) { fallo[0] = "adbd falso: " + e; }
+            }, "adbd-falso");
+            falso.setDaemon(true);
+            falso.start();
+            java.io.File llave = java.io.File.createTempFile("adblocal", ".key"); llave.delete();
+            String r1 = com.grachos.voiceagent.audio.AdbLocal.ejecutar(llave, "127.0.0.1", ss.getLocalPort(), "echo hola", 3000, null);
+            comprueba(fallo[0] == null && vistas[0] == 1, "adb local: primera vez firma el token y manda su llave pública en formato adb (" + fallo[0] + ")");
+            comprueba(r1.equals("hola\n"), "adb local: devuelve la salida del comando completa («" + r1.replace("\n", "\\n") + "»)");
+            String r2 = com.grachos.voiceagent.audio.AdbLocal.ejecutar(llave, "127.0.0.1", ss.getLocalPort(), "echo hola", 3000, null);
+            falso.join(3000);
+            comprueba(fallo[0] == null && vistas[1] == 1 && vistas[0] == 1 && r2.equals("hola\n"), "adb local: la llave se guarda y la segunda vez entra sin pedir aceptar (" + fallo[0] + ")");
+            String sin = null;
+            ss.close();
+            try { com.grachos.voiceagent.audio.AdbLocal.ejecutar(llave, "127.0.0.1", 1, "echo", 1000, null); }
+            catch (java.io.IOException e) { sin = e.getClass().getSimpleName(); }
+            comprueba(sin != null && sin.contains("Connect"), "adb local: sin adbd en TCP falla con ConnectException (" + sin + ")");
+            llave.delete();
+        } catch (Exception e) {
+            comprueba(false, "adb local: prueba falló con " + e);
         }
     }
 

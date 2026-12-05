@@ -107,3 +107,16 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 ### Modo WhatsApp (VoIP) del ayudante
 - `--es ayudante voip` (además de `--es ayudante 1` para llamadas por chip): el ayudante captura/inyecta el audio de `com.whatsapp` con políticas de audio dinámicas (probado con la sonda: captura RMS ~2500 y tono inyectado oído). Sin root. El micrófono de WhatsApp debe estar activo.
 - Pendiente: marcar la llamada de WhatsApp sin tocar el celular, y arrancar el ayudante sin PC.
+
+### Ayudante sin PC (ADB local)
+- `sondeo.jar` viaja dentro del APK (assets). `--es cmd iniciar_ayudante` lo saca, lo copia a `/data/local/tmp` y lo lanza **por el ADB local** de la app (`AdbLocal`, cliente mínimo del protocolo ADB en `127.0.0.1:5555`, llave RSA propia en el almacenamiento privado de la app). `--es cmd parar_ayudante` lo apaga. Si una llamada pide el ayudante y no está corriendo, la app lo arranca sola una vez.
+- Requisito: adbd escuchando en TCP. `adb tcpip 5555` desde una computadora **una vez tras cada reinicio** del celular (sin PC después de eso, mientras no reinicies). La primera vez el celular pregunta «¿Permitir depuración USB?» con la huella de la llave de la app: aceptar («siempre»).
+- Probado en la computadora contra un adbd falso (firma del token, formato de la llave pública de adb, servicio shell, llave guardada). **No probado aún en el celular.**
+
+## Pendientes pedidos por el dueño (no implementados)
+1. Marcar la llamada de WhatsApp sin tocar el celular.
+2. Opción «WhatsApp» (modo `--es ayudante voip`) en la pantalla de la app.
+3. Campañas desde la app: subir un Excel con teléfonos (y datos por fila) más un prompt de lo que Aria hará en cada llamada. Solo números con permiso (regla 4 de AGENTS.md); respetar topes de gasto y presentación como IA.
+4. Guardar prompts en una base de datos, y marcar cuál usa el agente.
+5. Arrancar el ayudante tras un reinicio sin PC (Termux + depuración inalámbrica; no probado).
+6. Seis candados de `apps/voiceagent/pruebas` (lado Node) fallan desde antes de este trabajo (sistemaAviso, activaReal, Ruta.decidir, «Sistema:», «Grabar», EXTRA_START_CALL_WITH_SPEAKERPHONE): revisar si son candados desactualizados.

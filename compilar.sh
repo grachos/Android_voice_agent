@@ -61,7 +61,14 @@ mkdir -p "$T/gen" "$T/clases" "$T/dex" "$DIR/build"
 VERSION_CODIGO=$(( $(date +%s) / 60 ))   # crece solo: cada compilación puede actualizar a la anterior
 
 "$BT/aapt2" compile --dir "$DIR/res" -o "$T/res.zip"
-"$BT/aapt2" link -o "$T/base.apk" -I "$ANDROID_JAR" --manifest "$DIR/AndroidManifest.xml" -R "$T/res.zip" \
+# El ayudante sin root (sondeo.jar) viaja dentro de la app: así la app puede arrancarlo sola (ADB local) sin computadora.
+mkdir -p "$T/assets"
+JAR_AYUDANTE="$RAIZ/herramientas/sondeo_llamada/sondeo.jar"
+if [ "$APP" = "voiceagent" ]; then
+    [ -f "$JAR_AYUDANTE" ] || { echo "Falta $JAR_AYUDANTE: corre herramientas/sondeo_llamada/construir.sh" >&2; exit 1; }
+    cp "$JAR_AYUDANTE" "$T/assets/sondeo.jar"
+fi
+"$BT/aapt2" link -o "$T/base.apk" -I "$ANDROID_JAR" -A "$T/assets" --manifest "$DIR/AndroidManifest.xml" -R "$T/res.zip" \
     --java "$T/gen" --auto-add-overlay --min-sdk-version 34 --target-sdk-version 34 \
     --version-code "$VERSION_CODIGO" --version-name "$VERSION_NOMBRE"
 
