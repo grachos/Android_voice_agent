@@ -39,14 +39,14 @@ function Adb {
     & (Adb-Exe) @Args_ 2>&1 | ForEach-Object { "$_".TrimEnd("`r") }
 }
 
-# Id de adb del celular a usar (como elegir_celular de los .sh): con $env:CEL=<serie> ese; si no, el único conectado.
+# Id de adb del celular a usar: con $env:CEL=<serie o IP:puerto> ese; si no, el único conectado.
 function Elegir-Celular {
     $lista = @(Adb devices | Select-Object -Skip 1 | ForEach-Object { if ($_ -match '^(\S+)\s+device$') { $Matches[1] } })
     if ($lista.Count -eq 0) { throw 'No hay celular conectado: prende la Depuración inalámbrica (misma red Wi-Fi) o conecta el cable.' }
     $series = @{}; $preferido = $null
     foreach ($d in $lista) {
         $serie = (Adb -s $d shell getprop ro.serialno | Select-Object -First 1)
-        if ($env:CEL) { if ($serie -eq $env:CEL) { return $d } else { continue } }
+        if ($env:CEL) { if ($serie -eq $env:CEL -or $d -eq $env:CEL) { return $d } else { continue } }
         $series[$serie] = $d
         if ($d -match '_adb-tls-connect|:') { $preferido = $d }
     }
