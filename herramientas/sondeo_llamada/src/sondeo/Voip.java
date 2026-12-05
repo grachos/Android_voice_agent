@@ -31,6 +31,7 @@ final class Voip {
         if (uid < 0) return;
         if (modo.equals("voip-captura")) captura(am, uid, seg);
         else if (modo.equals("voip-tono")) tono(am, uid, seg);
+        else if (modo.equals("voip-todos")) todos(am, uid, seg);
         else p("Modo desconocido: " + modo);
     }
 
@@ -135,6 +136,71 @@ final class Voip {
             }
         }
         p("Ninguna variante de inyección funcionó.");
+    }
+
+    /**
+     * Prueba varias reglas de inyección una tras otra, cada una con un tono de distinta frecuencia, para que quien escucha en el
+     * otro teléfono diga cuál sonó: 1) uid de la app → 1000 Hz · 2) captura VOICE_COMMUNICATION → 600 Hz · 3) captura MIC → 1500 Hz
+     * · 4) captura VOICE_RECOGNITION → 2000 Hz. Tras registrar cada política vuelca lo que ve el servicio de audio.
+     */
+    static void todos(Object am, int uid, int seg) throws Exception {
+        String[] nombres = {"uid de la app", "captura VOICE_COMMUNICATION", "captura MIC", "captura VOICE_RECOGNITION"};
+        int[] hz = {1000, 600, 1500, 2000};
+        for (int k = 0; k < nombres.length; k++) {
+            Object politica = null;
+            try {
+                p("=== variante " + (k + 1) + ": " + nombres[k] + " · tono de " + hz[k] + " Hz durante " + seg + " s ===");
+                AudioFormat f = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+                Object regla = k == 0 ? reglaUid(uid, "MIX_ROLE_INJECTOR")
+                        : reglaPreset(k == 1 ? 7 : k == 2 ? 1 : 6);
+                Object mix = nuevoMix(regla, f, (Integer) campo(Class.forName("android.media.audiopolicy.AudioMix"), "ROUTE_FLAG_LOOP_BACK"));
+                politica = registrar(am, mix);
+                AudioTrack t = (AudioTrack) inv(politica, "createAudioTrackSource", mix);
+                if (t == null) { p("createAudioTrackSource devolvió null"); continue; }
+                t.play();
+                p("pista inyectora: estado=" + t.getState() + " reproducción=" + t.getPlayState());
+                short[] bloque = new short[4800];
+                long n = 0;
+                for (int i = 0; i < seg * 10; i++) {
+                    for (int j = 0; j < bloque.length; j++, n++) bloque[j] = (short) (Math.sin(2 * Math.PI * hz[k] * n / 48000.0) * 6000);
+                    int e = t.write(bloque, 0, bloque.length);
+                    if (e < 0) { p("write devolvió error " + e); break; }
+                    if (i == 5) volcado();
+                }
+                t.stop(); t.release();
+            } catch (Throwable e) {
+                p("variante " + (k + 1) + " FALLÓ: " + causa(e));
+            } finally {
+                if (politica != null) try { inv(am, "unregisterAudioPolicy", politica); } catch (Throwable ignorado) {}
+            }
+            Thread.sleep(1500);
+        }
+        p("Fin. Dime qué variantes (1 a 4) se oyeron en el otro teléfono, por la frecuencia del pitido.");
+    }
+
+    /** Lo que ve el servicio de audio sobre las entradas (micrófonos abiertos) y las políticas dinámicas. */
+    static void volcado() {
+        try {
+            java.lang.Process pr = new ProcessBuilder("dumpsys", "media.audio_policy").redirectErrorStream(true).start();
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream()));
+            int mostradas = 0;
+            for (String l; (l = br.readLine()) != null && mostradas < 60; ) {
+                String m = l.toLowerCase();
+                if (m.contains("mix") || m.contains("inject") || m.contains("dynamic") || m.contains("10280") || m.contains("com.whatsapp")
+                        || m.contains("input source") || m.contains("preset")) { p("  dumpsys> " + l.trim()); mostradas++; }
+            }
+        } catch (Exception e) { p("dumpsys falló: " + e); }
+    }
+
+    static Object reglaPreset(int preset) throws Exception {
+        Class<?> rc = Class.forName("android.media.audiopolicy.AudioMixingRule");
+        Object b = Class.forName("android.media.audiopolicy.AudioMixingRule$Builder").getConstructor().newInstance();
+        inv(b, "setTargetMixRole", campo(rc, "MIX_ROLE_INJECTOR"));
+        AudioAttributes.Builder ab = new AudioAttributes.Builder();
+        inv(ab, "setCapturePreset", preset);
+        inv(b, "addMixRule", campo(rc, "RULE_MATCH_ATTRIBUTE_CAPTURE_PRESET"), ab.build());
+        return inv(b, "build");
     }
 
     // ---- piezas de la política ----

@@ -54,7 +54,7 @@ public final class Sondeo {
         if (modo.startsWith("voip")) Voip.correr(am, modo, seg, paquete);
         else if (modo.equals("tono")) tono(am, seg);
         else if (modo.equals("captura")) captura(am, seg);
-        else if (!modo.equals("info")) p("Modo desconocido: " + modo + " (info | tono | captura | voip-info | voip-captura | voip-tono)");
+        else if (!modo.equals("info")) p("Modo desconocido: " + modo + " (info | tono | captura | voip-info | voip-captura | voip-tono | voip-todos)");
     }
 
     static Object audioManager() throws Exception {
