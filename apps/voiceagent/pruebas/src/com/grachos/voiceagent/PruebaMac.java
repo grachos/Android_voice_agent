@@ -734,6 +734,14 @@ public class PruebaMac {
                 && UiWhatsapp.estadoTelecom("[Call id=x, state=DISCONNECTED, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***") == null
                 && UiWhatsapp.estadoTelecom("") == null && UiWhatsapp.estadoTelecom(null) == null,
                 "whatsapp: marcando = DIALING; colgada o sin llamada = null");
+        String directo = "<hierarchy><node text=\"\" content-desc=\"Videollamada\" bounds=\"[400,71][490,161]\"/>"
+                + "<node text=\"\" content-desc=\"Llamada\" bounds=\"[490,71][580,161]\"/>"
+                + "<node text=\"\" content-desc=\"M&#225;s opciones\" bounds=\"[580,71][670,161]\"/></hierarchy>";
+        UiWhatsapp.Nodo d = UiWhatsapp.llamadaDirecta(UiWhatsapp.parsear(directo));
+        comprueba(d != null && d.cx() == 535 && UiWhatsapp.buscar(UiWhatsapp.parsear(directo), UiWhatsapp.BOTON_LLAMAR) == null,
+                "whatsapp: chat con botones sueltos «Videollamada» y «Llamada» → toca «Llamada» directo (pantalla real del A07)");
+        comprueba(UiWhatsapp.llamadaDirecta(UiWhatsapp.parsear(menu)) == null && UiWhatsapp.llamadaDirecta(UiWhatsapp.parsear(chat)) == null,
+                "whatsapp: el menú de llamada y el chat con «Llamar» no se confunden con el botón directo");
         comprueba(UiWhatsapp.parsear(null).isEmpty() && UiWhatsapp.parsear("basura").isEmpty(), "whatsapp: un volcado vacío o roto no truena");
     }
 

@@ -2253,6 +2253,24 @@ public class LlamadaService extends Service {
         shellLocal("input tap " + n.cx() + " " + n.cy());
     }
 
+    private volatile boolean waBotonDirecto;
+
+    /** Espera el botón de llamada del chat: «Llamar» (con menú) o «Llamada» suelto junto a «Videollamada». Deja waBotonDirecto. */
+    private UiWhatsapp.Nodo esperarBotonLlamadaWa(long topeMs) throws Exception {
+        long fin = SystemClock.elapsedRealtime() + topeMs;
+        waBotonDirecto = false;
+        do {
+            if (cancelaMarcaWa) return null;
+            List<UiWhatsapp.Nodo> p = pantallaWa();
+            UiWhatsapp.Nodo n = UiWhatsapp.buscar(p, UiWhatsapp.BOTON_LLAMAR, 0, 400);
+            if (n != null) return n;
+            n = UiWhatsapp.llamadaDirecta(p);
+            if (n != null) { waBotonDirecto = true; return n; }
+            Thread.sleep(700);
+        } while (SystemClock.elapsedRealtime() < fin);
+        return null;
+    }
+
     /** Espera hasta tope ms a que aparezca un nodo que cuadre; null si no aparece (o si cancelaron). */
     private UiWhatsapp.Nodo esperarWa(java.util.regex.Pattern p, int yMin, int yMax, long topeMs) throws Exception {
         long fin = SystemClock.elapsedRealtime() + topeMs;
@@ -2283,8 +2301,9 @@ public class LlamadaService extends Service {
             for (int intento = 1; intento <= 3 && llamar == null && !cancelaMarcaWa; intento++) {
                 if (intento > 1) Bitacora.log("WhatsApp: el chat no abrió; lo pido otra vez (intento " + intento + " de 3).");
                 shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p com.whatsapp");
-                llamar = esperarWa(UiWhatsapp.BOTON_LLAMAR, 0, 400, intento == 1 && waDesdeCero ? 15000 : 9000);
+                llamar = esperarBotonLlamadaWa(intento == 1 && waDesdeCero ? 15000 : 9000);
             }
+            final boolean directa = waBotonDirecto;
             if (llamar == null) {
                 try { // qué había en pantalla (sin datos de nadie: solo etiquetas de la interfaz)
                     StringBuilder v = new StringBuilder();
@@ -2295,9 +2314,11 @@ public class LlamadaService extends Service {
                 return;
             }
             tocarWa(llamar);
-            // El menú puede traer varias opciones (Llamada, Videollamada, Enlace) o solo una, y no siempre en el mismo lugar.
-            UiWhatsapp.Nodo voz = esperarWa(UiWhatsapp.OPCION_VOZ, 0, Integer.MAX_VALUE, 5000);
-            if (voz != null) tocarWa(voz);
+            // Dos formas de chat: un botón «Llamar» que abre un menú (Llamada, Videollamada, Enlace), o dos botones sueltos
+            // «Videollamada» y «Llamada» en la barra (entonces ya se tocó el de voz y no hay menú).
+            UiWhatsapp.Nodo voz = directa ? null : esperarWa(UiWhatsapp.OPCION_VOZ, 0, Integer.MAX_VALUE, 5000);
+            if (directa) Bitacora.log("WhatsApp: este chat trae el botón «Llamada» directo en la barra; lo toqué.");
+            else if (voz != null) tocarWa(voz);
             else {
                 Bitacora.log("WhatsApp: no salió el menú de llamada; espero por si la llamada empezó sola.");
                 try { Bitacora.log("WhatsApp: tras tocar «Llamar» había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }

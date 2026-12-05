@@ -66,6 +66,20 @@ public final class UiWhatsapp {
         return s.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 
+    public static final Pattern ENLACE_LLAMADA = Pattern.compile("(?i)^(enviar enlace de llamada|send call link)$");
+    public static final Pattern VIDEOLLAMADA = Pattern.compile("(?i)^(videollamada|video call)$");
+
+    /**
+     * Algunos chats traen en la barra DOS botones sueltos («Videollamada» y «Llamada») en vez de uno «Llamar» con menú.
+     * Devuelve el de voz (que se toca directo) si ambos están en la barra de arriba; null si no es ese caso.
+     */
+    public static Nodo llamadaDirecta(List<Nodo> nodos) {
+        Nodo video = buscar(nodos, VIDEOLLAMADA, 0, 400);
+        if (video == null) return null;
+        if (buscar(nodos, ENLACE_LLAMADA) != null) return null; // es el menú ya abierto, no la barra
+        return buscar(nodos, OPCION_VOZ, 0, 400);
+    }
+
     /** Primer nodo cuya descripción o texto coincide por completo con el patrón y que está dentro de [yMin, yMax] (alto de pantalla). */
     public static Nodo buscar(List<Nodo> nodos, Pattern p, int yMin, int yMax) {
         for (Nodo n : nodos) {
