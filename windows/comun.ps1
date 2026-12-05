@@ -26,7 +26,7 @@ function Ruta-Java {
 function Adb-Exe {
     $p = Join-Path (Ruta-Sdk) 'platform-tools\adb.exe'
     if (Test-Path $p) { return $p }
-    $c = Get-Command adb -ErrorAction SilentlyContinue | Select-Object -First 1
+    $c = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($c) { return [string]$c.Source }
     throw 'No encuentro adb.exe: corre .\windows\preparar_windows.ps1 -AceptoLicencia.'
 }

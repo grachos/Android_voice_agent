@@ -51,7 +51,7 @@ $falla = $false
 function Revisa { param($Texto, [bool]$Ok) if ($Ok) { Write-Host "✓ $Texto" } else { Write-Host "✗ $Texto"; $script:falla = $true } }
 $javaOk = (Test-Path "$Jdk\bin\javac.exe") -or ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\javac.exe")) -or [bool](Get-Command javac -ErrorAction SilentlyContinue)
 Revisa 'JDK 17 (javac)' $javaOk
-Revisa 'adb' ((Test-Path "$Sdk\platform-tools\adb.exe") -or [bool](Get-Command adb -ErrorAction SilentlyContinue))
+Revisa 'adb' ((Test-Path "$Sdk\platform-tools\adb.exe") -or [bool](Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue))
 Revisa 'Herramientas de línea de comandos del SDK' (Test-Path "$Sdk\cmdline-tools\latest\bin\sdkmanager.bat")
 Revisa 'Licencia del SDK aceptada' (Test-Path "$Sdk\licenses\android-sdk-license")
 Revisa 'Plataforma Android 14' (Test-Path "$Sdk\platforms\android-34\android.jar")
