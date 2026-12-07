@@ -176,6 +176,7 @@ final class Prompts {
             case "worker_no_https": return "Falta la URL https del Worker (Ajustes › Token).";
             case "sin_secreto": return "No hay secreto del dispositivo: corre configurar_app.";
             case "sin_conexion": return "No pude conectar con el Worker (¿hay internet?).";
+            case "no_existe":
             case "worker_sin_prompts": return "Tu Worker es una versión vieja sin prompts: despliégalo de nuevo (npx wrangler deploy).";
             case "kv_no_responde": return "El Worker no pudo leer su almacenamiento; intenta en un momento.";
             case "demasiados_prompts": return "Ya tienes 30 prompts: borra alguno.";
