@@ -114,6 +114,48 @@ final class Ajustes {
         return prefs(ctx).edit().remove(CLAVE_PERFIL_AUDIO).commit();
     }
 
+    // ---- Llamadas entrantes que contesta Aria (apagado por defecto) ----
+    static boolean entrantesActivo(Context ctx) {
+        return prefs(ctx).getBoolean("ent_activo", false);
+    }
+
+    static String entrantesLista(Context ctx) {
+        return prefs(ctx).getString("ent_lista", "");
+    }
+
+    static boolean entrantesCualquiera(Context ctx) {
+        return prefs(ctx).getBoolean("ent_cualquiera", false);
+    }
+
+    static int entrantesTimbres(Context ctx) {
+        return Entrantes.limitarTimbres(prefs(ctx).getInt("ent_timbres", Entrantes.TIMBRES_DEFECTO));
+    }
+
+    static int entrantesMaxDia(Context ctx) {
+        return Entrantes.limitarMaxDia(prefs(ctx).getInt("ent_maxdia", Entrantes.MAX_DIA_DEFECTO));
+    }
+
+    static boolean guardarEntrantes(Context ctx, boolean activo, String lista, boolean cualquiera, int timbres, int maxDia) {
+        return prefs(ctx).edit().putBoolean("ent_activo", activo).putString("ent_lista", lista == null ? "" : lista.trim())
+                .putBoolean("ent_cualquiera", cualquiera).putInt("ent_timbres", Entrantes.limitarTimbres(timbres))
+                .putInt("ent_maxdia", Entrantes.limitarMaxDia(maxDia)).commit();
+    }
+
+    private static String hoy() {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+    }
+
+    /** Entrantes que Aria ya contestó hoy (día del celular). */
+    static int entrantesHoy(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        return hoy().equals(p.getString("ent_dia", "")) ? p.getInt("ent_n", 0) : 0;
+    }
+
+    static void sumarEntranteHoy(Context ctx) {
+        int n = entrantesHoy(ctx) + 1;
+        prefs(ctx).edit().putString("ent_dia", hoy()).putInt("ent_n", n).commit();
+    }
+
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(Tokens.PREFS, Context.MODE_PRIVATE);
     }

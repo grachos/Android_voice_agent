@@ -322,6 +322,31 @@ public class MainActivity extends Activity {
         boton(tc, "Empezar campaña", OK, v -> pedirCampana());
         refrescarPrompts("");
 
+        // --- Llamadas entrantes ---
+        LinearLayout te = tarjeta(pAjustes, "Llamadas entrantes");
+        texto(te, "Aria contesta, se presenta como agente artificial y platica con el prompt marcado ★. Cada una gasta una llamada de las que da tu Worker al día.", 12, SUAVE);
+        chkEntrantes = new CheckBox(this);
+        chkEntrantes.setText("Contestar llamadas entrantes");
+        chkEntrantes.setTextColor(TEXTO);
+        chkEntrantes.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkEntrantes.setChecked(Ajustes.entrantesActivo(this));
+        chkEntrantes.setSaveEnabled(false);
+        te.addView(chkEntrantes);
+        listaEntrantes = campo(te, "Solo estos números (separados por coma)", Ajustes.entrantesLista(this), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        chkEntCualquiera = new CheckBox(this);
+        chkEntCualquiera.setText("Contestar también a números que no están en la lista (y a números ocultos)");
+        chkEntCualquiera.setTextColor(TEXTO);
+        chkEntCualquiera.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkEntCualquiera.setChecked(Ajustes.entrantesCualquiera(this));
+        chkEntCualquiera.setSaveEnabled(false);
+        te.addView(chkEntCualquiera);
+        LinearLayout filaE = filaHorizontal(te);
+        timbresEntrantes = campoEnFila(filaE, "Contestar tras (timbres)", String.valueOf(Ajustes.entrantesTimbres(this)), InputType.TYPE_CLASS_NUMBER, 1);
+        maxDiaEntrantes = campoEnFila(filaE, "Máximo por día", String.valueOf(Ajustes.entrantesMaxDia(this)), InputType.TYPE_CLASS_NUMBER, 1);
+        estadoEntrantes = texto(te, "", 12, TEXTO);
+        boton(te, "Guardar entrantes", ACENTO, v -> guardarEntrantes());
+        pintarEntrantes();
+
         // --- Token ---
         LinearLayout tt = tarjeta(pAjustes, "Token de Aria (la llave nunca va al cel)");
         token = campo(tt, "Token efímero (se pega o llega por adb; no se guarda)", "", InputType.TYPE_CLASS_TEXT);
@@ -407,6 +432,10 @@ public class MainActivity extends Activity {
         ui.post(pintarProgresoTic);
         pintarBitacora();
         mostrarPermisos();
+        if (Ajustes.entrantesActivo(this)) {
+            ordenServicio("guardia"); // la guardia vive en el servicio: al abrir la app se deja encendida (aquí sí puede arrancar)
+            if (estadoEntrantes != null) pintarEntrantes();
+        }
     }
 
     @Override
@@ -751,6 +780,36 @@ public class MainActivity extends Activity {
         padre.addView(t, lp);
         texto(t, titulo, 13, ACENTO).setTypeface(Typeface.DEFAULT_BOLD);
         return t;
+    }
+
+    // ---- Llamadas entrantes ----
+    private CheckBox chkEntrantes, chkEntCualquiera;
+    private EditText listaEntrantes, timbresEntrantes, maxDiaEntrantes;
+    private TextView estadoEntrantes;
+
+    private void pintarEntrantes() {
+        if (!Ajustes.entrantesActivo(this)) { estadoEntrantes.setText("Apagado: Aria no contesta entrantes."); return; }
+        boolean lista = !Ajustes.entrantesLista(this).trim().isEmpty();
+        estadoEntrantes.setText("Encendido · " + (Ajustes.entrantesCualquiera(this) ? "a cualquiera" : lista ? "solo la lista" : "⚠ la lista está vacía: no contesta a nadie")
+                + " · tras " + Ajustes.entrantesTimbres(this) + " timbres · hoy " + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + ".");
+    }
+
+    private void ordenServicio(String cmd) {
+        Intent i = new Intent(this, LlamadaService.class).putExtra(LlamadaService.EXTRA_CMD, cmd);
+        try {
+            startForegroundService(i);
+        } catch (RuntimeException e) {
+            Bitacora.log("No pude mandar «" + cmd + "» al servicio: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void guardarEntrantes() {
+        boolean activo = chkEntrantes.isChecked();
+        Ajustes.guardarEntrantes(this, activo, listaEntrantes.getText().toString(), chkEntCualquiera.isChecked(),
+                parseIntUi(timbresEntrantes, Entrantes.TIMBRES_DEFECTO, 1, Entrantes.TIMBRES_MAX),
+                parseIntUi(maxDiaEntrantes, Entrantes.MAX_DIA_DEFECTO, 1, Entrantes.MAX_DIA_TOPE));
+        ordenServicio(activo ? "guardia" : "guardia_off");
+        pintarEntrantes();
     }
 
     // ---- Prompts guardados (Worker) ----

@@ -158,3 +158,11 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - El Worker guarda los prompts en su KV (`GET /prompts`, `PUT/DELETE /prompts/<id>`, `PUT /prompts-activo`; mismo `X-Device-Secret` que `/token`; hasta 30 prompts de 1500 caracteres). Código: `token-worker/src/prompts.mjs`.
 - El prompt marcado con ★ se usa como **tarea** en toda llamada que no traiga una propia; si la llamada trae tarea (campañas), manda la de la llamada. Las reglas fijas de Aria mandan siempre. Se necesita **volver a desplegar el Worker** (`npx wrangler deploy` en `token-worker/`).
 - En la app, pestaña Campaña: «Elegir…», «★ Agente», «Guardar este» y «Borrar». «Elegir…» carga el texto en el cuadro del prompt de la campaña.
+
+## Llamadas entrantes que contesta Aria (sin probar en el A07 todavía)
+
+- Interruptor en **Ajustes › Llamadas entrantes**, apagado por defecto. Se contesta solo a los números de la lista (últimos 10 dígitos), o a cualquiera si se marca la casilla (incluye números ocultos). Se elige tras cuántos timbres contesta (≈ 4 s cada uno) y un máximo por día (5 por omisión), aparte del tope del Worker.
+- Flujo: el `InCallService` (necesita el appop `MANAGE_ONGOING_CALLS`, igual que las salientes) avisa de la entrante → `LlamadaService` abre la sesión de Aria mientras suena → contesta con `Call.answer()` al cumplirse los timbres → empieza la conversación en `STATE_ACTIVE`, con el ayudante sin root. Aria se presenta como agente artificial y usa el prompt marcado ★.
+- Si la persona contesta antes, Aria se hace a un lado sin colgar; si algo falla antes de contestar, nunca se cuelga la entrante.
+- «Guardia»: al encender el interruptor el servicio queda residente (notificación «Esperando llamadas entrantes») para poder atender sin que Android bloquee el arranque en segundo plano. Se vuelve a encender al abrir la app. Tras reiniciar el celular hay que abrir la app una vez.
+- Dudas por confirmar en el celular: que el sistema avise de las entrantes al InCallService, que `answer()` esté permitido y que el servicio pueda arrancar en segundo plano.

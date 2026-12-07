@@ -428,11 +428,13 @@ public class PruebaMac {
             return new android.content.SharedPreferences() {
                 public String getString(String k, String d) { Object v = m.get(k); return v instanceof String ? (String) v : d; }
                 public int getInt(String k, int d) { Object v = m.get(k); return v instanceof Integer ? (Integer) v : d; }
+                public boolean getBoolean(String k, boolean d) { Object v = m.get(k); return v instanceof Boolean ? (Boolean) v : d; }
                 public Editor edit() {
                     final java.util.Map<String, Object> cambios = new java.util.HashMap<>();
                     return new Editor() {
                         public Editor putString(String k, String v) { cambios.put(k, v); return this; }
                         public Editor putInt(String k, int v) { cambios.put(k, v); return this; }
+                        public Editor putBoolean(String k, boolean v) { cambios.put(k, v); return this; }
                         public Editor remove(String k) { cambios.put(k, QUITAR); return this; }
                         private void aplicar() { for (java.util.Map.Entry<String, Object> e : cambios.entrySet()) { if (e.getValue() == QUITAR) m.remove(e.getKey()); else m.put(e.getKey(), e.getValue()); } }
                         public void apply() { aplicar(); }
@@ -474,6 +476,7 @@ public class PruebaMac {
         pruebaAdbLocal();
         pruebaUiWhatsapp();
         try { pruebaCampana(); } catch (Exception e) { comprueba(false, "campaña: excepción " + e); }
+        try { pruebaEntrantes(); } catch (Exception e) { comprueba(false, "entrantes: excepción " + e); }
         try { pruebaPrompts(); } catch (Exception e) { comprueba(false, "prompts: excepción " + e); }
         comprueba(c.archivos.size() == 1 && c.archivos.containsKey("persona_llamadas"), "Ajustes y Tokens usan el mismo archivo de preferencias");
     }
@@ -669,6 +672,33 @@ public class PruebaMac {
             z.closeEntry();
         }
         return bo.toByteArray();
+    }
+
+    static void pruebaEntrantes() {
+        comprueba(Entrantes.mismoNumero("+57 311 725 7953", "3117257953") && Entrantes.mismoNumero("0057-3117257953", "573117257953"),
+                "entrantes: el mismo número con +57, 0057, espacios o guiones cuenta como el mismo");
+        comprueba(!Entrantes.mismoNumero("3117257953", "3117257954") && !Entrantes.mismoNumero("123", "123") && !Entrantes.mismoNumero(null, "3117257953"),
+                "entrantes: números distintos, muy cortos o nulos no coinciden");
+        String lista = "3117257953, 3001112233;\n+57 320 000 0000";
+        comprueba(Entrantes.permitido("+573001112233", lista, false) && Entrantes.permitido("3200000000", lista, false) && Entrantes.permitido("573117257953", lista, false),
+                "entrantes: contesta a quien está en la lista (coma, punto y coma, salto de línea)");
+        comprueba(!Entrantes.permitido("3109998877", lista, false) && !Entrantes.permitido("", lista, false) && !Entrantes.permitido(null, lista, false),
+                "entrantes: a los que no están en la lista y a los ocultos no, salvo «cualquiera»");
+        comprueba(!Entrantes.permitido("3117257953", "", false) && !Entrantes.permitido("3117257953", null, false),
+                "entrantes: con la lista vacía y sin «cualquiera» no contesta a nadie");
+        comprueba(Entrantes.permitido("", "", true) && Entrantes.permitido("3109998877", "", true), "entrantes: «cualquiera» contesta a todos, también ocultos");
+        ContextoFalso c = new ContextoFalso();
+        comprueba(!Ajustes.entrantesActivo(c) && Ajustes.entrantesLista(c).isEmpty() && !Ajustes.entrantesCualquiera(c)
+                && Ajustes.entrantesTimbres(c) == 3 && Ajustes.entrantesMaxDia(c) == 5 && Ajustes.entrantesHoy(c) == 0,
+                "entrantes: de fábrica está apagado, sin lista, 3 timbres y 5 al día");
+        Ajustes.guardarEntrantes(c, true, " 3117257953 ", false, 99, 0);
+        comprueba(Ajustes.entrantesActivo(c) && Ajustes.entrantesLista(c).equals("3117257953") && Ajustes.entrantesTimbres(c) == Entrantes.TIMBRES_MAX && Ajustes.entrantesMaxDia(c) == 1,
+                "entrantes: lo guardado se lee igual y los números se acotan");
+        Ajustes.sumarEntranteHoy(c);
+        Ajustes.sumarEntranteHoy(c);
+        comprueba(Ajustes.entrantesHoy(c) == 2, "entrantes: la cuenta del día suma");
+        comprueba(Entrantes.limitarTimbres(0) == 1 && Entrantes.limitarTimbres(99) == Entrantes.TIMBRES_MAX && Entrantes.limitarMaxDia(0) == 1 && Entrantes.limitarMaxDia(999) == Entrantes.MAX_DIA_TOPE,
+                "entrantes: timbres y máximo por día quedan dentro de sus límites");
     }
 
     static void pruebaPrompts() {

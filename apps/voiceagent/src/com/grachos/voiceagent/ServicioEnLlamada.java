@@ -6,6 +6,7 @@ package com.grachos.voiceagent;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
+import android.telecom.VideoProfile;
 
 /**
  * InCallService OPCIONAL y NO visual (meta-data android.telecom.IN_CALL_SERVICE_UI = false).
@@ -17,8 +18,9 @@ import android.telecom.InCallService;
  * con setAudioRoute(ROUTE_SPEAKER) (salvo con `--es bocina 0`, 2.6: entonces no se toca la ruta y solo se
  * anota la que puso Telecom, y cada cambio) y colgar con Call.disconnect().
  *
- * Solo sigue la llamada SALIENTE de la app: con el appop, el sistema también le avisa de las entrantes
- * (o de una en espera), y esas se ignoran para no colgar ni confundir la de Aria.
+ * Sigue la llamada SALIENTE de la app. Con el appop, el sistema también le avisa de las entrantes (o de una en
+ * espera): se ignoran, salvo que la persona haya activado «Contestar llamadas entrantes» y quien llama esté permitido
+ * (Entrantes.permitido): entonces Aria la atiende (LlamadaService.alEntrante).
  *
  * Si el appop no está concedido, el sistema no liga esto y la app funciona igual que antes por la
  * ruta clásica de LlamadaService (OFFHOOK + altavoz al marcar). LlamadaService.EstadoLlamada
@@ -66,6 +68,35 @@ public class ServicioEnLlamada extends InCallService {
                 + (a.isMuted() ? " · silenciada" : "");
     }
 
+    /** La entrante que está sonando y que Aria va a contestar ya la atendió Aria (no la persona)? */
+    private static volatile boolean contestamosNosotros;
+
+    /** Contesta la llamada entrante que sigue sonando (la que Aria decidió atender). false si ya no suena o el sistema no deja. */
+    static boolean contestarEntrante() {
+        Call c = llamada;
+        if (c == null || c.getState() != Call.STATE_RINGING) return false;
+        contestamosNosotros = true;
+        try {
+            c.answer(VideoProfile.STATE_AUDIO_ONLY);
+            return true;
+        } catch (Exception e) {
+            contestamosNosotros = false;
+            Bitacora.log("InCallService: answer() falló: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** El número de quien llama, o «» si está oculto o no se lee. */
+    private static String numeroDe(Call call) {
+        try {
+            Call.Details d = call.getDetails();
+            android.net.Uri h = d == null ? null : d.getHandle();
+            return h == null || h.getSchemeSpecificPart() == null ? "" : h.getSchemeSpecificPart();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     static void colgar() {
         Call c = llamada;
         if (c != null) {
@@ -96,7 +127,16 @@ public class ServicioEnLlamada extends InCallService {
     public void onCallAdded(Call call) {
         super.onCallAdded(call);
         if (esEntrante(call)) {
-            Bitacora.log("InCallService: llamada entrante; no es de la app, la ignoro.");
+            String quien = numeroDe(call);
+            if (call.getState() == Call.STATE_RINGING && LlamadaService.quiereEntrante(getApplicationContext(), quien)) {
+                llamada = call;
+                contestamosNosotros = false;
+                call.registerCallback(callback);
+                Bitacora.log("InCallService: llamada entrante" + (quien.isEmpty() ? " de número oculto" : " de " + quien) + "; Aria la va a atender.");
+                LlamadaService.alEntrante(getApplicationContext(), quien);
+            } else {
+                Bitacora.log("InCallService: llamada entrante; no es de la app, la ignoro.");
+            }
             return;
         }
         llamada = call;
@@ -142,6 +182,10 @@ public class ServicioEnLlamada extends InCallService {
         public void onStateChanged(Call call, int estado) {
             Bitacora.log("InCallService: estado → " + nombreEstado(estado) + ".");
             if (estado == Call.STATE_ACTIVE) {
+                if (esEntrante(call) && !contestamosNosotros) {
+                    LlamadaService.alContestoOtro(); // la contestó la persona: Aria se hace a un lado
+                    return;
+                }
                 LlamadaService.alActivaReal();
             } else if (estado == Call.STATE_DIALING) {
                 LlamadaService.alMarcandoReal(); // marcando o timbrando: arma el tope de timbre

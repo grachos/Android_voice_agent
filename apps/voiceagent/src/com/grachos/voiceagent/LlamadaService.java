@@ -225,6 +225,10 @@ public class LlamadaService extends Service {
     private volatile String resultadoIntento = "";  // contestada | no_contesto | fallo | cancelado
     private volatile boolean errorDeConexion;       // el intento falló porque no hay ADB local / ayudante: no tiene sentido seguir
     private volatile boolean waDesdeCero;           // campaña: antes de cada llamada se cierra WhatsApp (queda en un estado limpio y vuelve a salir el botón «Llamar»)
+    private volatile boolean guardia;             // «Contestar llamadas entrantes» encendido: el servicio queda residente esperando
+    private volatile boolean entrante;            // esta orden es una llamada ENTRANTE que Aria contesta
+    private volatile boolean entranteContestada;  // ya le dije al sistema que conteste (si no, nunca cuelgo: la entrante sigue sonando)
+    private volatile long tEntranteMs;            // cuándo empezó a sonar
     private volatile boolean marcandoWa;           // «llamar_whatsapp» está marcando o esperando que contesten
     private volatile boolean cancelaMarcaWa;        // llegó «colgar» mientras se marcaba
     private volatile boolean waMarcadaPorMi;        // la llamada de WhatsApp la marcó esta app: al terminar se cuelga
@@ -361,6 +365,37 @@ public class LlamadaService extends Service {
                 }
                 iniciar("llamar".equals(cmd) ? MODO_LLAMAR : "solo_marcar".equals(cmd) ? MODO_SOLO_MARCAR : MODO_PERSONA);
                 break;
+            case "guardia":
+                guardia = true;
+                if (!enCurso && !marcandoWa && !campanaActiva) actualizarNotificacion("Entrantes", "Esperando llamadas entrantes");
+                Bitacora.log("Guardia de entrantes encendida (" + (Ajustes.entrantesCualquiera(this) ? "a cualquiera" : "solo la lista")
+                        + ", tras " + Ajustes.entrantesTimbres(this) + " timbres, máx. " + Ajustes.entrantesMaxDia(this) + " al día).");
+                break;
+            case "guardia_off":
+                guardia = false;
+                Bitacora.log("Guardia de entrantes apagada.");
+                if (!enCurso && !marcandoWa && !campanaActiva) {
+                    paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
+                    enPrimerPlano = false;
+                    stopSelf();
+                }
+                break;
+            case "entrante":
+                if (enCurso || marcandoWa || campanaActiva) {
+                    Bitacora.log("Entrante: ya hay una llamada o sesión en curso; no contesto.");
+                    break;
+                }
+                prepararOrden();
+                numero = intent == null || intent.getStringExtra(EXTRA_NUMERO) == null ? "" : intent.getStringExtra(EXTRA_NUMERO);
+                rutaAyudante = true;       // sin root: el audio pasa por el ayudante de «shell»
+                saludarAlContestar = true; // Aria se presenta apenas conecta
+                entrante = true;
+                tEntranteMs = System.currentTimeMillis();
+                Ajustes.sumarEntranteHoy(this);
+                Bitacora.log("Entrante" + (numero.isEmpty() ? " (número oculto)" : " de " + numero) + ": abro la sesión de Aria y contesto tras "
+                        + Ajustes.entrantesTimbres(this) + " timbres (hoy van " + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + ").");
+                iniciar(MODO_LLAMAR);
+                break;
             case "llamar_whatsapp":
                 if (enCurso || marcandoWa) {
                     Bitacora.log("Ya hay una llamada o sesión en curso; ignoro «llamar_whatsapp». Cuelga primero.");
@@ -462,6 +497,8 @@ public class LlamadaService extends Service {
      * Las perillas de audio (fuente, uso, aec) sí se quedan: fisica.sh y matriz.sh las fijan con `config` sin guardarlas.
      */
     private void prepararOrden() {
+        entrante = false;
+        entranteContestada = false;
         rutaClasica = false;
         rutaRaiz = false;
         rutaAyudante = false;
@@ -822,6 +859,80 @@ public class LlamadaService extends Service {
         actualizarNotificacion("Preparando", "Abriendo la sesión de Aria");
         marcarAlEstarLista = true;
         prepararSesion();
+    }
+
+    // ---- Llamadas entrantes ----
+
+    /** ¿Atiende Aria esta entrante? (lo pregunta el InCallService apenas empieza a sonar). */
+    static boolean quiereEntrante(Context ctx, String quien) {
+        if (!Ajustes.entrantesActivo(ctx)) return false;
+        LlamadaService s = activo;
+        if (s != null && (s.enCurso || s.marcandoWa || s.campanaActiva)) {
+            Bitacora.log("Entrante: Aria está ocupada con otra llamada; no la atiendo.");
+            return false;
+        }
+        if (!Entrantes.permitido(quien, Ajustes.entrantesLista(ctx), Ajustes.entrantesCualquiera(ctx))) {
+            Bitacora.log("Entrante" + (Entrantes.digitos(quien).length() < 7 ? " con número oculto" : " de " + quien) + ": no está permitida; sigue sonando para ti.");
+            return false;
+        }
+        if (Ajustes.entrantesHoy(ctx) >= Ajustes.entrantesMaxDia(ctx)) {
+            Bitacora.log("Entrante: ya contesté " + Ajustes.entrantesHoy(ctx) + " hoy (tope " + Ajustes.entrantesMaxDia(ctx) + "); sigue sonando para ti.");
+            return false;
+        }
+        return true;
+    }
+
+    /** Arranca (o avisa a) el servicio para que atienda la entrante. */
+    static void alEntrante(Context ctx, String quien) {
+        Intent i = new Intent(ctx, LlamadaService.class).putExtra(EXTRA_CMD, "entrante").putExtra(EXTRA_NUMERO, quien);
+        try {
+            ctx.startForegroundService(i);
+        } catch (RuntimeException e) {
+            // Android 12+ puede negar el primer plano desde segundo plano: con la guardia encendida el servicio ya está corriendo.
+            Bitacora.log("Entrante: no pude arrancar el servicio en segundo plano (" + e.getClass().getSimpleName()
+                    + "). Abre la app una vez para dejar la guardia encendida.");
+        }
+    }
+
+    /** La persona contestó antes que Aria: Aria se hace a un lado sin colgar. */
+    static void alContestoOtro() {
+        LlamadaService s = activo;
+        if (s != null && s.enCurso && s.entrante && !s.entranteContestada) s.enAccion(() -> s.terminar("la entrante la contestaste tú", true));
+    }
+
+    /** La sesión de Aria ya está lista: se contesta cuando se cumplan los timbres pedidos. */
+    private void contestarEntrante() {
+        long espera = tEntranteMs + (long) Ajustes.entrantesTimbres(this) * Entrantes.TIMBRE_MS - System.currentTimeMillis();
+        if (espera > 0) {
+            Bitacora.log("Entrante: Aria lista; contesto en " + Math.round(espera / 1000.0) + " s.");
+            cancelar(marcadoWatchdog);
+            marcadoWatchdog = temporizadores.schedule(() -> enAccion(this::contestarYa), espera, TimeUnit.MILLISECONDS);
+        } else {
+            contestarYa();
+        }
+    }
+
+    private void contestarYa() {
+        if (terminada || !enCurso || !entrante) return;
+        if (!ServicioEnLlamada.contestarEntrante()) {
+            Bitacora.log("Entrante: ya no suena o el sistema no me deja contestar. La dejo y cierro Aria.");
+            terminar("no pude contestar la entrante", true);
+            return;
+        }
+        entranteContestada = true;
+        registrarCallback();
+        estadoLlamada = "dialing";
+        tMarcadoMs = System.currentTimeMillis();
+        armarVigilante();
+        actualizarNotificacion("Contestando", numero.isEmpty() ? "entrante" : numero);
+        Bitacora.log("Entrante: contesté. Espero STATE_ACTIVE para empezar la conversación.");
+        cancelar(marcadoWatchdog);
+        marcadoWatchdog = temporizadores.schedule(() -> enAccion(() -> {
+            if (!terminada && !enConversacion) {
+                Bitacora.log("La entrante no pasó a ACTIVE en 20 s. Cierro.");
+                terminar("la entrante no se activó");
+            }
+        }), 20, TimeUnit.SECONDS);
     }
 
     private void reiniciarEstado() {
@@ -1424,6 +1535,10 @@ public class LlamadaService extends Service {
         }
         if (marcarAlEstarLista) {
             marcarAlEstarLista = false;
+            if (entrante) {
+                contestarEntrante();
+                return;
+            }
             Bitacora.log("Aria conectada (setupComplete). Ahora sí marco.");
             marcarAhora();
         }
@@ -1955,7 +2070,7 @@ public class LlamadaService extends Service {
         // Cada paso con su guardia: si uno truena, los demás (sobre todo colgar) corren igual.
         if (s != null) paso("cerrar la sesión", s::cerrar);
         paso("parar el tono", this::pararTonoSostenido);
-        if (!noColgar && !MODO_PERSONA.equals(modo)) paso("colgar", this::colgarLinea);
+        if (!noColgar && !MODO_PERSONA.equals(modo) && !(entrante && !entranteContestada)) paso("colgar", this::colgarLinea);
         if (waMarcadaPorMi) { waMarcadaPorMi = false; paso("colgar la llamada de WhatsApp", this::colgarWhatsapp); }
         paso("detener la captura", this::detenerCaptura);
         paso("detener la bocina", this::detenerReproduccion);
@@ -1973,10 +2088,14 @@ public class LlamadaService extends Service {
         estadoLlamada = "idle";
         enConversacion = false;
         enCurso = false;
-        if (!campanaActiva) {
+        entrante = false;
+        entranteContestada = false;
+        if (!campanaActiva && !guardia) {
             paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
             enPrimerPlano = false;
             stopSelf();
+        } else if (!campanaActiva) {
+            actualizarNotificacion("Entrantes", "Esperando llamadas entrantes");
         }
         intentoCerrado = true;
     }
@@ -3032,7 +3151,7 @@ public class LlamadaService extends Service {
             Progreso.ahora = Progreso.detenida ? "Detenida" : "Terminada";
             Progreso.activa = false;
             enAccion(() -> {
-                if (!enCurso && !marcandoWa) {
+                if (!enCurso && !marcandoWa && !guardia) {
                     paso("quitar el primer plano", () -> stopForeground(STOP_FOREGROUND_REMOVE));
                     enPrimerPlano = false;
                     stopSelf();
