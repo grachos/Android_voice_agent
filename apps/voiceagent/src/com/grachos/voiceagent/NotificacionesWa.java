@@ -1,0 +1,134 @@
+// SPDX-FileCopyrightText: 2026 grachos (obra derivada de Agente Isabella, de David Ruiz Duarte (viajatech))
+// SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
+// Android Voice Agent · obra derivada de Agente Isabella (David Ruiz Duarte, viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
+package com.grachos.voiceagent;
+
+import android.app.ActivityOptions;
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+/**
+ * Llamadas ENTRANTES de WhatsApp (no pasan por Telecom como llamada normal, así que el InCallService no las ve).
+ * Lee SOLO las notificaciones de WhatsApp que son una llamada con botón «Contestar»: guarda ese botón y, cuando
+ * Aria decide atender, lo activa. No lee mensajes ni guarda su contenido: de cada notificación de llamada solo usa
+ * el título (quién llama) y los nombres de sus botones. Apagado salvo que la persona active «También WhatsApp».
+ */
+public class NotificacionesWa extends NotificationListenerService {
+    private static volatile PendingIntent responder;
+    private static volatile String claveLlamada = "";
+    private static volatile long tClaveMs;
+    private static volatile boolean conectado;
+
+    static boolean conectado() { return conectado; }
+
+    @Override
+    public void onListenerConnected() {
+        conectado = true;
+        Bitacora.log("Acceso a notificaciones conectado (llamadas entrantes de WhatsApp).");
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        conectado = false;
+        Bitacora.log("Acceso a notificaciones desconectado.");
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        try {
+            if (sbn == null || !Ajustes.entrantesWhatsapp(this) || !Ajustes.entrantesActivo(this)) return;
+            String paquete = sbn.getPackageName();
+            if (!Ajustes.whatsappPaquete(this).equals(paquete)) return; // solo el WhatsApp elegido (normal o Business)
+            Notification n = sbn.getNotification();
+            if (n == null) return;
+            PendingIntent contestar = null;
+            StringBuilder botones = new StringBuilder();
+            if (n.actions != null) {
+                for (Notification.Action a : n.actions) {
+                    if (a == null || a.title == null) continue;
+                    botones.append('«').append(a.title).append("» ");
+                    if (contestar == null && Entrantes.esAccionContestar(a.title)) contestar = a.actionIntent;
+                }
+            }
+            boolean categoriaLlamada = Notification.CATEGORY_CALL.equals(n.category);
+            if (!categoriaLlamada && contestar == null) return; // un mensaje o aviso cualquiera de WhatsApp: ni se mira
+            Bundle e = n.extras;
+            String titulo = e == null ? "" : Entrantes.llamanteDeTitulo(e.getCharSequence(Notification.EXTRA_TITLE));
+            // Diagnóstico: solo de notificaciones de llamada. Sin el texto del cuerpo.
+            Bitacora.log("WhatsApp (notificación de llamada): categoría=" + n.category + ", de «" + titulo + "», botones: "
+                    + (botones.length() == 0 ? "(ninguno)" : botones) + (n.fullScreenIntent != null ? ", pantalla completa" : ""));
+            if (contestar == null) return; // p. ej. la notificación de llamada en curso (solo «Colgar»)
+            long ahora = System.currentTimeMillis();
+            boolean repetida = sbn.getKey().equals(claveLlamada) && ahora - tClaveMs < 90_000;
+            responder = contestar; // WhatsApp suele reemitir la misma notificación mientras suena: se queda con el botón más nuevo
+            if (repetida) return;
+            claveLlamada = sbn.getKey();
+            tClaveMs = ahora;
+            if (!LlamadaService.quiereEntranteWa(this, titulo)) return;
+            LlamadaService.alEntranteWa(this, titulo);
+        } catch (RuntimeException ex) {
+            Bitacora.log("Notificación de WhatsApp: no pude leerla (" + ex.getClass().getSimpleName() + ").");
+        }
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        try {
+            if (sbn != null && sbn.getKey().equals(claveLlamada)) {
+                claveLlamada = "";
+                responder = null;
+                LlamadaService.alQuitarseEntranteWa();
+            }
+        } catch (RuntimeException ignorado) { /* nada que hacer */ }
+    }
+
+    /** Toca el botón «Contestar» de la notificación de la llamada que suena. @return false si no hay botón o no se pudo enviar. */
+    static boolean contestar(Context ctx) {
+        PendingIntent p = responder;
+        if (p == null) return false;
+        try {
+            Bundle opciones = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
+            p.send(ctx, 0, null, null, null, null, opciones);
+            return true;
+        } catch (PendingIntent.CanceledException ex) {
+            Bitacora.log("WhatsApp: el botón «Contestar» ya no sirve (la llamada terminó).");
+            return false;
+        } catch (RuntimeException ex) {
+            Bitacora.log("WhatsApp: no pude tocar «Contestar» (" + ex.getClass().getSimpleName() + ").");
+            return false;
+        }
+    }
+
+    // ---- Dar el permiso de acceso a notificaciones sin ir a Ajustes (usa WRITE_SECURE_SETTINGS, que concede configurar_app) ----
+
+    private static final String CLAVE = "enabled_notification_listeners";
+
+    static ComponentName componente(Context ctx) { return new ComponentName(ctx, NotificacionesWa.class); }
+
+    static boolean permitido(Context ctx) {
+        String lista = Settings.Secure.getString(ctx.getContentResolver(), CLAVE);
+        return lista != null && lista.contains(componente(ctx).flattenToString());
+    }
+
+    /** @return true si ya estaba o se concedió ahora. */
+    static boolean permitir(Context ctx) {
+        try {
+            if (permitido(ctx)) return true;
+            String lista = Settings.Secure.getString(ctx.getContentResolver(), CLAVE);
+            String nuevo = (lista == null || lista.isEmpty() ? "" : lista + ":") + componente(ctx).flattenToString();
+            boolean ok = Settings.Secure.putString(ctx.getContentResolver(), CLAVE, nuevo);
+            Bitacora.log("Acceso a notificaciones: " + (ok ? "concedido a la app." : "no pude concederlo."));
+            return ok;
+        } catch (SecurityException e) {
+            Bitacora.log("Acceso a notificaciones: falta el permiso especial (corre configurar_app) o dalo en Ajustes › Notificaciones › Acceso.");
+            return false;
+        }
+    }
+}

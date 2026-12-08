@@ -24,6 +24,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -340,6 +342,26 @@ public class MainActivity extends Activity {
         chkEntCualquiera.setChecked(Ajustes.entrantesCualquiera(this));
         chkEntCualquiera.setSaveEnabled(false);
         te.addView(chkEntCualquiera);
+        TextView lblWa = texto(te, "WhatsApp que usa Aria (entrantes, salientes y campañas):", 12, SUAVE);
+        rgWa = new RadioGroup(this);
+        rgWa.setOrientation(RadioGroup.VERTICAL);
+        rbWaNormal = radioWa("WhatsApp", Ajustes.WA_NORMAL);
+        rbWaBusiness = radioWa("WhatsApp Business", Ajustes.WA_BUSINESS);
+        rgWa.addView(rbWaNormal);
+        rgWa.addView(rbWaBusiness);
+        (Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? rbWaBusiness : rbWaNormal).setChecked(true);
+        rgWa.setOnCheckedChangeListener((g, id) -> {
+            Ajustes.guardarWhatsappPaquete(this, id == rbWaBusiness.getId() ? Ajustes.WA_BUSINESS : Ajustes.WA_NORMAL);
+            pintarEntrantes();
+        });
+        te.addView(rgWa);
+        chkEntWa = new CheckBox(this);
+        chkEntWa.setText("También llamadas de WhatsApp (experimental)");
+        chkEntWa.setTextColor(TEXTO);
+        chkEntWa.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkEntWa.setChecked(Ajustes.entrantesWhatsapp(this));
+        chkEntWa.setSaveEnabled(false);
+        te.addView(chkEntWa);
         LinearLayout filaE = filaHorizontal(te);
         timbresEntrantes = campoEnFila(filaE, "Contestar tras (timbres)", String.valueOf(Ajustes.entrantesTimbres(this)), InputType.TYPE_CLASS_NUMBER, 1);
         maxDiaEntrantes = campoEnFila(filaE, "Máximo por día", String.valueOf(Ajustes.entrantesMaxDia(this)), InputType.TYPE_CLASS_NUMBER, 1);
@@ -783,7 +805,21 @@ public class MainActivity extends Activity {
     }
 
     // ---- Llamadas entrantes ----
-    private CheckBox chkEntrantes, chkEntCualquiera;
+    private CheckBox chkEntrantes, chkEntCualquiera, chkEntWa;
+    private RadioGroup rgWa;
+    private RadioButton rbWaNormal, rbWaBusiness;
+
+    private RadioButton radioWa(String texto, String paquete) {
+        RadioButton r = new RadioButton(this);
+        boolean instalado = true;
+        try { getPackageManager().getPackageInfo(paquete, 0); } catch (Exception e) { instalado = false; }
+        r.setText(texto + (instalado ? "" : " (no está instalado)"));
+        r.setTextColor(TEXTO);
+        r.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        r.setId(View.generateViewId());
+        r.setSaveEnabled(false);
+        return r;
+    }
     private EditText listaEntrantes, timbresEntrantes, maxDiaEntrantes;
     private TextView estadoEntrantes;
 
@@ -791,7 +827,8 @@ public class MainActivity extends Activity {
         if (!Ajustes.entrantesActivo(this)) { estadoEntrantes.setText("Apagado: Aria no contesta entrantes."); return; }
         boolean lista = !Ajustes.entrantesLista(this).trim().isEmpty();
         estadoEntrantes.setText("Encendido · " + (Ajustes.entrantesCualquiera(this) ? "a cualquiera" : lista ? "solo la lista" : "⚠ la lista está vacía: no contesta a nadie")
-                + " · tras " + Ajustes.entrantesTimbres(this) + " timbres · hoy " + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + ".");
+                + " · tras " + Ajustes.entrantesTimbres(this) + " timbres · hoy " + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + "."
+                + (Ajustes.entrantesWhatsapp(this) ? "\n" + (Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? "WhatsApp Business" : "WhatsApp") + ": " + (NotificacionesWa.permitido(this) ? "acceso a notificaciones concedido." : "⚠ falta el acceso a notificaciones (Ajustes › Notificaciones › Acceso a notificaciones › Aria).") : ""));
     }
 
     private void ordenServicio(String cmd) {
@@ -808,6 +845,9 @@ public class MainActivity extends Activity {
         Ajustes.guardarEntrantes(this, activo, listaEntrantes.getText().toString(), chkEntCualquiera.isChecked(),
                 parseIntUi(timbresEntrantes, Entrantes.TIMBRES_DEFECTO, 1, Entrantes.TIMBRES_MAX),
                 parseIntUi(maxDiaEntrantes, Entrantes.MAX_DIA_DEFECTO, 1, Entrantes.MAX_DIA_TOPE));
+        boolean wa = chkEntWa.isChecked();
+        Ajustes.guardarEntrantesWhatsapp(this, wa);
+        if (activo && wa) NotificacionesWa.permitir(this);
         ordenServicio(activo ? "guardia" : "guardia_off");
         pintarEntrantes();
     }

@@ -38,6 +38,17 @@ final class Entrantes {
         return false;
     }
 
+    /** Botón de la notificación de WhatsApp que contesta la llamada (español e inglés). */
+    static boolean esAccionContestar(CharSequence titulo) {
+        return titulo != null && titulo.toString().trim().matches("(?iu)(contestar|responder|atender|aceptar|answer|accept|pick up)");
+    }
+
+    /** Título de una notificación de llamada de WhatsApp → lo que se compara con la lista (número o nombre). Quita adornos de WhatsApp. */
+    static String llamanteDeTitulo(CharSequence titulo) {
+        if (titulo == null) return "";
+        return titulo.toString().replaceAll("[\\u200e\\u200f\\u202a-\\u202e]", "").trim();
+    }
+
     static int limitarTimbres(int n) {
         return Math.max(1, Math.min(TIMBRES_MAX, n));
     }

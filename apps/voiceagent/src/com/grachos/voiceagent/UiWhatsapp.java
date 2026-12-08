@@ -106,11 +106,19 @@ public final class UiWhatsapp {
 
     private static final Pattern LLAMADA_TELECOM = Pattern.compile("state=(\\w+),\\s*tpac=ComponentInfo\\{com\\.whatsapp");
 
-    /** Estado (DIALING, ACTIVE…) de la llamada de WhatsApp en la salida de `dumpsys telecom`; null si no hay ninguna viva. */
+    /** Estado de la llamada del WhatsApp normal (com.whatsapp). */
     public static String estadoTelecom(String salida) {
+        return estadoTelecom(salida, "com.whatsapp");
+    }
+
+    /**
+     * Estado (DIALING, ACTIVE…) de la llamada del WhatsApp indicado en la salida de `dumpsys telecom`; null si no hay ninguna viva.
+     * Distingue «com.whatsapp» de «com.whatsapp.w4b» (Business): el componente va seguido de «/».
+     */
+    public static String estadoTelecom(String salida, String paquete) {
         String mejor = null;
-        if (salida == null) return null;
-        Matcher m = LLAMADA_TELECOM.matcher(salida);
+        if (salida == null || paquete == null) return null;
+        Matcher m = Pattern.compile("state=(\\w+),\\s*tpac=ComponentInfo\\{" + Pattern.quote(paquete) + "/").matcher(salida);
         while (m.find()) {
             String e = m.group(1);
             if (e.equals("DISCONNECTED") || e.equals("DISCONNECTING") || e.equals("ABORTED")) continue;

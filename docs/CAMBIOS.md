@@ -166,3 +166,9 @@ Estos avisos se mantienen tal cual, como exige la licencia:
 - Si la persona contesta antes, Aria se hace a un lado sin colgar; si algo falla antes de contestar, nunca se cuelga la entrante.
 - «Guardia»: al encender el interruptor el servicio queda residente (notificación «Esperando llamadas entrantes») para poder atender sin que Android bloquee el arranque en segundo plano. Se vuelve a encender al abrir la app. Tras reiniciar el celular hay que abrir la app una vez.
 - Dudas por confirmar en el celular: que el sistema avise de las entrantes al InCallService, que `answer()` esté permitido y que el servicio pueda arrancar en segundo plano.
+
+## Llamadas de WhatsApp entrantes (experimental, sin root)
+- Ajustes › Llamadas entrantes › «También llamadas de WhatsApp». Comparte lista, «cualquiera», timbres y máximo por día con las de chip.
+- Cómo: `NotificacionesWa` (acceso a notificaciones; la app se lo concede sola al guardar, con WRITE_SECURE_SETTINGS) ve la notificación de llamada de WhatsApp (solo esas; no lee mensajes), espera N timbres, toca su botón «Contestar» y, cuando Telecom ve la llamada ACTIVE, abre la sesión de Aria con el ayudante en modo `voip`. Si la persona o quien llama se adelanta (la notificación desaparece), Aria se hace a un lado sin colgar; si no logra tocar «Contestar», deja sonar.
+- Elección **WhatsApp / WhatsApp Business** (el celular puede tener los dos): vale para entrantes, salientes y campañas (`am start -p`, `force-stop`, Telecom y audio del ayudante usan el paquete elegido).
+- Sin probar en celular: la bitácora registra cada notificación de llamada (categoría, título, botones) para ajustar si el botón no se llama «Contestar».

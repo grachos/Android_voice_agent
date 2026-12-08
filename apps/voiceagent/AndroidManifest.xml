@@ -32,6 +32,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
     <application
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/red_pruebas"
@@ -93,6 +97,17 @@
                 android:value="false" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+        <!-- Acceso a notificaciones OPCIONAL (apagado por defecto): solo para contestar llamadas ENTRANTES de WhatsApp
+             cuando la persona lo activa. Solo mira las notificaciones de llamada de WhatsApp. -->
+        <service
+            android:name=".NotificacionesWa"
+            android:exported="true"
+            android:label="Aria (llamadas de WhatsApp)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
         <receiver android:name=".ArranqueReceiver" android:exported="true">

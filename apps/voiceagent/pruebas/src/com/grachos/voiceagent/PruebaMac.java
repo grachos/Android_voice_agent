@@ -687,6 +687,16 @@ public class PruebaMac {
         comprueba(!Entrantes.permitido("3117257953", "", false) && !Entrantes.permitido("3117257953", null, false),
                 "entrantes: con la lista vacía y sin «cualquiera» no contesta a nadie");
         comprueba(Entrantes.permitido("", "", true) && Entrantes.permitido("3109998877", "", true), "entrantes: «cualquiera» contesta a todos, también ocultos");
+        String dos = "[Call id=a, state=ACTIVE, tpac=ComponentInfo{com.whatsapp.w4b/com.whatsapp.w4b}, ***\n[Call id=b, state=RINGING, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***";
+        comprueba("ACTIVE".equals(UiWhatsapp.estadoTelecom(dos, "com.whatsapp.w4b")) && "RINGING".equals(UiWhatsapp.estadoTelecom(dos, "com.whatsapp"))
+                && UiWhatsapp.estadoTelecom(dos.split("\n")[0], "com.whatsapp") == null,
+                "WhatsApp doble: Telecom distingue el normal del Business (cada uno ve solo su llamada)");
+        comprueba(Entrantes.esAccionContestar("Contestar") && Entrantes.esAccionContestar(" Answer ") && Entrantes.esAccionContestar("responder")
+                && !Entrantes.esAccionContestar("Rechazar") && !Entrantes.esAccionContestar("Colgar") && !Entrantes.esAccionContestar(null),
+                "entrantes WhatsApp: solo el botón «Contestar» (español/inglés) cuenta, no «Rechazar» ni «Colgar»");
+        comprueba(Entrantes.permitido(Entrantes.llamanteDeTitulo("\u202a+57 311 725 7953\u202c"), "3117257953", false)
+                && !Entrantes.permitido(Entrantes.llamanteDeTitulo("María"), "3117257953", false) && Entrantes.permitido(Entrantes.llamanteDeTitulo("María"), "", true),
+                "entrantes WhatsApp: el título con marcas invisibles se compara como número; un nombre sin número solo pasa con «cualquiera»");
         ContextoFalso c = new ContextoFalso();
         comprueba(!Ajustes.entrantesActivo(c) && Ajustes.entrantesLista(c).isEmpty() && !Ajustes.entrantesCualquiera(c)
                 && Ajustes.entrantesTimbres(c) == 3 && Ajustes.entrantesMaxDia(c) == 5 && Ajustes.entrantesHoy(c) == 0,

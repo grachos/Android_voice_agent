@@ -141,6 +141,26 @@ final class Ajustes {
                 .putInt("ent_maxdia", Entrantes.limitarMaxDia(maxDia)).commit();
     }
 
+    /** También contestar llamadas de WhatsApp (experimental; necesita acceso a notificaciones). */
+    static boolean entrantesWhatsapp(Context ctx) {
+        return prefs(ctx).getBoolean("ent_wa", false);
+    }
+
+    static boolean guardarEntrantesWhatsapp(Context ctx, boolean activo) {
+        return prefs(ctx).edit().putBoolean("ent_wa", activo).commit();
+    }
+
+    static final String WA_NORMAL = "com.whatsapp", WA_BUSINESS = "com.whatsapp.w4b";
+
+    /** Qué WhatsApp usa Aria (el celular puede tener los dos): para entrantes, salientes y campañas. */
+    static String whatsappPaquete(Context ctx) {
+        return WA_BUSINESS.equals(prefs(ctx).getString("wa_paquete", WA_NORMAL)) ? WA_BUSINESS : WA_NORMAL;
+    }
+
+    static boolean guardarWhatsappPaquete(Context ctx, String paquete) {
+        return prefs(ctx).edit().putString("wa_paquete", WA_BUSINESS.equals(paquete) ? WA_BUSINESS : WA_NORMAL).commit();
+    }
+
     private static String hoy() {
         return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
     }
