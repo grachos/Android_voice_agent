@@ -1070,8 +1070,14 @@ public class LlamadaService extends Service {
                     : tipo == MSG_CORTE ? MensajeWa.armar(Ajustes.mensajeWaTextoCorte(this), nombre, MensajeWa.DEFECTO_CORTE)
                     : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
             Bitacora.log("Mensaje de WhatsApp a " + d.substring(0, Math.min(4, d.length())) + "…: «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
-            shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + paqueteWa());
-            if (!pulsarEnviarWa(msg)) {
+            abrirWa(MensajeWa.url(d, msg));
+            boolean salio = pulsarEnviarWa(msg);
+            if (!salio && bloqueadaWa) { // la pantalla seguía bloqueada: se intenta quitar el bloqueo y abrir el chat una vez más
+                Bitacora.log("Mensaje de WhatsApp: la pantalla está bloqueada; intento quitar el bloqueo y abro el chat otra vez.");
+                abrirWa(MensajeWa.url(d, msg));
+                salio = pulsarEnviarWa(msg);
+            }
+            if (!salio) {
                 if (bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); return false; }
                 try { Bitacora.log("Mensaje de WhatsApp: no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
                         + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
@@ -1102,8 +1108,15 @@ public class LlamadaService extends Service {
     private volatile String ultimoXmlWa = "";
     private volatile boolean bloqueadaWa; // la última espera de pantalla vio la pantalla de bloqueo (PIN) en vez de WhatsApp
 
-    private static final String AVISO_BLOQUEADA = "Mensaje de WhatsApp: el celular está BLOQUEADO (se ve la pantalla del PIN), no puedo abrir WhatsApp. "
-            + "Aria no teclea tu PIN. Deja la pantalla desbloqueada, alarga el tiempo de apagado de pantalla o usa Smart Lock; no mando nada.";
+    private static final String AVISO_BLOQUEADA = "Mensaje de WhatsApp: el celular sigue BLOQUEADO (se ve la pantalla de bloqueo) aunque intenté quitarlo, no puedo abrir WhatsApp. "
+            + "Si tu bloqueo pide PIN, huella o patrón, Aria no lo puede quitar: deja la pantalla desbloqueada, alarga el tiempo de apagado o usa Smart Lock; no mando nada.";
+
+    /** Despierta la pantalla, quita el bloqueo de «deslizar» (con PIN/huella no puede) y abre la URL en WhatsApp. */
+    private void abrirWa(String url) throws Exception {
+        shellLocal("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
+        Thread.sleep(1200);
+        shellLocal("am start -a android.intent.action.VIEW -d '" + url + "' -p " + paqueteWa());
+    }
 
     /**
      * El botón de enviar del chat: por su etiqueta («Enviar»/«Send») o, si es solo una flecha sin etiqueta, por su identificador
@@ -1174,9 +1187,13 @@ public class LlamadaService extends Service {
                 : tipo == MSG_CORTE ? MensajeWa.armar(Ajustes.mensajeWaTextoCorte(this), nombre, MensajeWa.DEFECTO_CORTE)
                 : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
         Bitacora.log("Mensaje de WhatsApp a «" + nombre + "» (sin número, por nombre): «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
-        shellLocal("input keyevent KEYCODE_WAKEUP");
-        shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.urlSinNumero(msg) + "' -p " + paqueteWa());
+        abrirWa(MensajeWa.urlSinNumero(msg));
         UiWhatsapp.Nodo fila = esperarNombreWa(nombre, 10000);
+        if (fila == null && bloqueadaWa) { // la pantalla seguía bloqueada: se intenta quitar el bloqueo y abrir una vez más
+            Bitacora.log("Mensaje de WhatsApp: la pantalla está bloqueada; intento quitar el bloqueo y abro WhatsApp otra vez.");
+            abrirWa(MensajeWa.urlSinNumero(msg));
+            fila = esperarNombreWa(nombre, 10000);
+        }
         if (fila == null && bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); salirDelSelectorWa(); return false; }
         if (fila == null) { // no está a la vista: se busca con la lupa
             UiWhatsapp.Nodo lupa = esperarWaLibre(UiWhatsapp.BUSCAR, 3000);
