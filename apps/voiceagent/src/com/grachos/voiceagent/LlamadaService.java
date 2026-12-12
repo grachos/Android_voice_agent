@@ -1071,14 +1071,11 @@ public class LlamadaService extends Service {
                     : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
             Bitacora.log("Mensaje de WhatsApp a " + d.substring(0, Math.min(4, d.length())) + "…: «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
             shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + paqueteWa());
-            UiWhatsapp.Nodo enviar = esperarEnviarWa(12000);
-            if (enviar == null) {
-                try { Bitacora.log("Mensaje de WhatsApp: no encontré el botón «Enviar»; en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
+            if (!pulsarEnviarWa(msg)) {
+                try { Bitacora.log("Mensaje de WhatsApp: no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
                         + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
                 return false;
             }
-            tocarWa(enviar);
-            Thread.sleep(1500);
             Ajustes.anotarMensajeWa(this, d, System.currentTimeMillis(), direccionEntrante);
             Bitacora.log("Mensaje de WhatsApp: enviado.");
             return true;
@@ -1117,6 +1114,30 @@ public class LlamadaService extends Service {
             Thread.sleep(700);
         } while (SystemClock.elapsedRealtime() < fin);
         return null;
+    }
+
+    /**
+     * Pulsa «Enviar» y comprueba que el texto salió del cuadro de escritura. Con el selector de chats hay DOS pulsaciones (elegir el
+     * chat y luego enviar dentro de él: WhatsApp abre el chat con el texto como borrador). Hasta 3 intentos.
+     * @return true si el mensaje ya no está como borrador; false si no hay botón o el borrador sigue ahí (ultimoXmlWa guarda la pantalla).
+     */
+    private boolean pulsarEnviarWa(String msg) throws Exception {
+        String inicio = msg.length() > 25 ? msg.substring(0, 25) : msg;
+        for (int intento = 1; intento <= 3; intento++) {
+            UiWhatsapp.Nodo enviar = esperarEnviarWa(intento == 1 ? 12000 : 5000);
+            if (enviar == null) return false;
+            tocarWa(enviar);
+            boolean borrador = false;
+            long fin = SystemClock.elapsedRealtime() + 6000;
+            while (SystemClock.elapsedRealtime() < fin) {
+                Thread.sleep(1200);
+                ultimoXmlWa = shellLocal("uiautomator dump /sdcard/wa_ui.xml >/dev/null 2>&1; cat /sdcard/wa_ui.xml");
+                if (UiWhatsapp.hayBorrador(ultimoXmlWa, inicio)) { borrador = true; break; }
+            }
+            if (!borrador) return true;
+            Bitacora.log("Mensaje de WhatsApp: el texto sigue escrito en el chat sin enviar; toco «Enviar» otra vez (intento " + intento + " de 3).");
+        }
+        return false;
     }
 
     private UiWhatsapp.Nodo esperarNombreWa(String nombre, long topeMs) throws Exception {
@@ -1163,15 +1184,12 @@ public class LlamadaService extends Service {
             return false;
         }
         tocarWa(fila);
-        UiWhatsapp.Nodo enviar = esperarEnviarWa(10000);
-        if (enviar == null) {
-            try { Bitacora.log("Mensaje de WhatsApp: toqué el chat de «" + nombre + "» pero no salió «Enviar»; en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
-                    + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
+        if (!pulsarEnviarWa(msg)) {
+            try { Bitacora.log("Mensaje de WhatsApp: elegí el chat de «" + nombre + "» pero no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: "
+                    + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa)) + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
             salirDelSelectorWa();
             return false;
         }
-        tocarWa(enviar);
-        Thread.sleep(1500);
         Ajustes.anotarMensajeWa(this, clave, System.currentTimeMillis(), direccionEntrante);
         Bitacora.log("Mensaje de WhatsApp: enviado (por nombre).");
         return true;

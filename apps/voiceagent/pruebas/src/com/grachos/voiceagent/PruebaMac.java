@@ -870,6 +870,10 @@ public class PruebaMac {
             comprueba(MensajeWa.pasa(5, 1000, 1000 + 61_000, true) && !MensajeWa.pasa(5, 1000, 1000 + 30_000, true), "tope: si responde a una entrante, solo 1 min de respiro");
             comprueba(MensajeWa.pasa(150, 0, hora, true) && !MensajeWa.pasa(200, 0, hora, true), "tope: respuestas a entrantes hasta 200 al día");
             comprueba(!MensajeWa.pasa(20, 0, 100 * hora, false), "tope: Aria que contacta sigue en 20 al día");
+            String borr = "<node text=\"Hola Graziany Gómez, soy Aria, agente\" class=\"android.widget.EditText\" bounds=\"[0,1400][600,1500]\"/>";
+            String burbuja = "<node text=\"Hola Graziany Gómez, soy Aria, agente\" class=\"android.widget.TextView\" bounds=\"[0,800][600,900]\"/>";
+            comprueba(UiWhatsapp.hayBorrador(borr, "Hola Graziany Gómez, soy ") && !UiWhatsapp.hayBorrador(burbuja, "Hola Graziany Gómez, soy "), "borrador: el cuadro de escritura sí; la burbuja ya enviada no");
+            comprueba(!UiWhatsapp.hayBorrador("<node text=\"\" class=\"android.widget.EditText\" bounds=\"[0,1,2,3]\"/>", "Hola") && !UiWhatsapp.hayBorrador(null, "x"), "borrador: cuadro vacío o sin volcado no cuenta");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"

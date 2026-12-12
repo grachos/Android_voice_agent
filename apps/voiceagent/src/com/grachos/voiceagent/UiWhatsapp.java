@@ -132,6 +132,18 @@ public final class UiWhatsapp {
         return null;
     }
 
+    /** ¿Hay un cuadro de escritura (EditText) que empiece con ese texto? Es el mensaje aún sin enviar; ya enviado es una burbuja (TextView). */
+    public static boolean hayBorrador(String xml, String inicio) {
+        if (xml == null || inicio == null || inicio.isEmpty()) return false;
+        Matcher m = NODO.matcher(xml);
+        while (m.find()) {
+            Map<String, String> a = atributos(m.group(1));
+            String clase = a.getOrDefault("class", "");
+            if (clase.endsWith("EditText") && a.getOrDefault("text", "").trim().startsWith(inicio)) return true;
+        }
+        return false;
+    }
+
     /** Diagnóstico: los elementos tocables del cuarto inferior de la pantalla (id corto, descripción, clase), sin textos de chats. */
     public static String tocablesAbajo(String xml) {
         if (xml == null) return "(sin volcado)";
