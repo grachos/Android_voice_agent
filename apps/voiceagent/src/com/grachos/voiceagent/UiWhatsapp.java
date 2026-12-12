@@ -132,6 +132,12 @@ public final class UiWhatsapp {
         return null;
     }
 
+    /** ¿Es la pantalla de bloqueo? Hay ventanas del sistema (reloj, teclado del PIN) y ninguna de WhatsApp. */
+    public static boolean pantallaBloqueada(String xml, String paquete) {
+        if (xml == null || xml.isEmpty() || paquete == null) return false;
+        return xml.contains("package=\"com.android.systemui\"") && !xml.contains("package=\"" + paquete + "\"");
+    }
+
     /** ¿Hay un cuadro de escritura (EditText) que empiece con ese texto? Es el mensaje aún sin enviar; ya enviado es una burbuja (TextView). */
     public static boolean hayBorrador(String xml, String inicio) {
         if (xml == null || inicio == null || inicio.isEmpty()) return false;

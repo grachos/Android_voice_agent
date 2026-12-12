@@ -874,6 +874,9 @@ public class PruebaMac {
             String burbuja = "<node text=\"Hola Graziany Gómez, soy Aria, agente\" class=\"android.widget.TextView\" bounds=\"[0,800][600,900]\"/>";
             comprueba(UiWhatsapp.hayBorrador(borr, "Hola Graziany Gómez, soy ") && !UiWhatsapp.hayBorrador(burbuja, "Hola Graziany Gómez, soy "), "borrador: el cuadro de escritura sí; la burbuja ya enviada no");
             comprueba(!UiWhatsapp.hayBorrador("<node text=\"\" class=\"android.widget.EditText\" bounds=\"[0,1,2,3]\"/>", "Hola") && !UiWhatsapp.hayBorrador(null, "x"), "borrador: cuadro vacío o sin volcado no cuenta");
+            String bloqueo = "<node text=\"03:16PM\" package=\"com.android.systemui\" bounds=\"[0,100][500,200]\"/><node text=\"6\" package=\"com.android.systemui\" bounds=\"[0,900][100,1000]\"/>";
+            comprueba(UiWhatsapp.pantallaBloqueada(bloqueo, "com.whatsapp.w4b"), "bloqueo: reloj y teclado del PIN sin WhatsApp = pantalla bloqueada");
+            comprueba(!UiWhatsapp.pantallaBloqueada(bloqueo + "<node text=\"Chats\" package=\"com.whatsapp.w4b\" bounds=\"[0,1,2,3]\"/>", "com.whatsapp.w4b") && !UiWhatsapp.pantallaBloqueada("", "x"), "bloqueo: con WhatsApp a la vista, o sin volcado, no");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
