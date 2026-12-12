@@ -1078,7 +1078,7 @@ public class LlamadaService extends Service {
                 salio = pulsarEnviarWa(msg);
             }
             if (!salio) {
-                if (bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); return false; }
+                if (bloqueadaWa) { Bitacora.log(avisoBloqueada()); return false; }
                 try { Bitacora.log("Mensaje de WhatsApp: no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
                         + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
                 return false;
@@ -1108,11 +1108,23 @@ public class LlamadaService extends Service {
     private volatile String ultimoXmlWa = "";
     private volatile boolean bloqueadaWa; // la última espera de pantalla vio la pantalla de bloqueo (PIN) en vez de WhatsApp
 
+    private String avisoBloqueada() { return AVISO_BLOQUEADA + " Estado: " + estadoBloqueoWa(); }
+
     private static final String AVISO_BLOQUEADA = "Mensaje de WhatsApp: el celular sigue BLOQUEADO (se ve la pantalla de bloqueo) aunque intenté quitarlo, no puedo abrir WhatsApp. "
             + "Si tu bloqueo pide PIN, huella o patrón, Aria no lo puede quitar: deja la pantalla desbloqueada, alarga el tiempo de apagado o usa Smart Lock; no mando nada.";
 
+    /** Estado de pantalla y bloqueo para la Bitácora (solo banderas del sistema, sin datos de nadie). */
+    private String estadoBloqueoWa() {
+        try {
+            String s = shellLocal("dumpsys power | grep -m1 mWakefulness=; dumpsys window | grep -iE 'mKeyguardShowing|isKeyguardShowing|mShowingLockscreen|mKeyguardOccluded|mDreamingLockscreen|keyguardGoingAway' | head -5");
+            s = s.replace("\r", "").trim().replaceAll("\\s*\n\\s*", " | ").replaceAll("\\s+", " ");
+            return s.length() > 400 ? s.substring(0, 400) : s;
+        } catch (Exception e) { return "(no pude leerlo: " + e.getClass().getSimpleName() + ")"; }
+    }
+
     /** Despierta la pantalla, quita el bloqueo de «deslizar» (con PIN/huella no puede) y abre la URL en WhatsApp. */
     private void abrirWa(String url) throws Exception {
+        Bitacora.log("Mensaje de WhatsApp: estado de la pantalla antes de abrirlo: " + estadoBloqueoWa());
         shellLocal("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
         Thread.sleep(1200);
         shellLocal("am start -a android.intent.action.VIEW -d '" + url + "' -p " + paqueteWa());
@@ -1194,7 +1206,7 @@ public class LlamadaService extends Service {
             abrirWa(MensajeWa.urlSinNumero(msg));
             fila = esperarNombreWa(nombre, 10000);
         }
-        if (fila == null && bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); salirDelSelectorWa(); return false; }
+        if (fila == null && bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
         if (fila == null) { // no está a la vista: se busca con la lupa
             UiWhatsapp.Nodo lupa = esperarWaLibre(UiWhatsapp.BUSCAR, 3000);
             String t = MensajeWa.paraTeclear(nombre);
@@ -1204,7 +1216,7 @@ public class LlamadaService extends Service {
                 shellLocal("input text '" + t + "'");
                 Thread.sleep(1200);
                 fila = esperarNombreWa(nombre, 6000);
-                if (fila == null && bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); salirDelSelectorWa(); return false; }
+                if (fila == null && bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
             }
         }
         if (fila == null) {
@@ -1214,7 +1226,7 @@ public class LlamadaService extends Service {
         }
         tocarWa(fila);
         if (!pulsarEnviarWa(msg)) {
-            if (bloqueadaWa) { Bitacora.log(AVISO_BLOQUEADA); salirDelSelectorWa(); return false; }
+            if (bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
             try { Bitacora.log("Mensaje de WhatsApp: elegí el chat de «" + nombre + "» pero no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: "
                     + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa)) + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
             salirDelSelectorWa();
