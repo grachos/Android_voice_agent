@@ -1000,6 +1000,10 @@ public class LlamadaService extends Service {
                 finEntranteWa("la llamada ya no suena (la contestaste o colgaron)", false);
                 return;
             }
+            try { // diagnóstico: ¿pantalla encendida y bloqueo quitado cuando se toca?
+                shellLocal("input keyevent KEYCODE_WAKEUP");
+                Bitacora.log("WhatsApp entrante, al contestar: " + shellLocal("dumpsys power | grep -m1 mWakefulness=; dumpsys window | grep -m1 mCurrentFocus").trim().replace("\n", " | "));
+            } catch (java.net.ConnectException e) { throw e; } catch (Exception ignorado) { /* solo diagnóstico */ }
             if (!NotificacionesWa.contestar(this)) { finEntranteWa("no pude tocar «Contestar» de WhatsApp; sigue sonando para ti", false); return; }
             entranteWaContestada = true;
             waMarcadaPorMi = true; // al terminar, Aria cuelga esta llamada
@@ -1018,7 +1022,8 @@ public class LlamadaService extends Service {
                 else if (SystemClock.elapsedRealtime() - sinLlamada > 8000) break; // la llamada desapareció
                 if (!retoque && "RINGING".equals(estado) && SystemClock.elapsedRealtime() - t0 > 10_000) {
                     retoque = true;
-                    Bitacora.log("WhatsApp entrante: sigue sonando 10 s después; toco «Contestar» otra vez.");
+                    try { Bitacora.log("WhatsApp entrante: sigue sonando 10 s después (" + shellLocal("dumpsys window | grep -m1 mCurrentFocus").trim() + "); toco «Contestar» otra vez."); }
+                    catch (Exception ignorado) { Bitacora.log("WhatsApp entrante: sigue sonando 10 s después; toco «Contestar» otra vez."); }
                     NotificacionesWa.contestar(this);
                 }
                 Thread.sleep(500);
@@ -2743,7 +2748,11 @@ public class LlamadaService extends Service {
         waId = "";
         String salida = shellLocal("dumpsys telecom | grep 'tpac=ComponentInfo{" + paqueteWa() + "/'");
         waPrevios = UiWhatsapp.idsPrevios(salida, paqueteWa(), entrante);
-        if (!waPrevios.isEmpty()) Bitacora.log("WhatsApp: Telecom ya tenía " + waPrevios.size() + " llamada(s) vieja(s) de este WhatsApp; las ignoro.");
+        if (!waPrevios.isEmpty()) {
+            java.util.Map<String, Integer> porEstado = new java.util.TreeMap<>();
+            for (String e : UiWhatsapp.llamadas(salida, paqueteWa()).values()) porEstado.merge(e, 1, Integer::sum);
+            Bitacora.log("WhatsApp: Telecom ya tenía " + waPrevios.size() + " llamada(s) vieja(s) de este WhatsApp " + porEstado + "; las ignoro.");
+        }
     }
 
     /**

@@ -76,7 +76,9 @@ public class NotificacionesWa extends NotificationListenerService {
                 }
             }
             boolean categoriaLlamada = Notification.CATEGORY_CALL.equals(n.category);
-            if (!categoriaLlamada && contestar == null) return; // un mensaje o aviso cualquiera de WhatsApp: ni se mira
+            // Solo las notificaciones de CATEGORÍA llamada: un mensaje también trae un botón «Responder» (contestar el mensaje) y
+            // antes se confundía con una llamada (se vio con «Marcar como leído» / «Silenciar» a su lado).
+            if (!categoriaLlamada) return;
             Bundle e = n.extras;
             String titulo = e == null ? "" : Entrantes.llamanteDeTitulo(e.getCharSequence(Notification.EXTRA_TITLE));
             // Diagnóstico: solo de notificaciones de llamada. Sin el texto del cuerpo.
@@ -165,6 +167,8 @@ public class NotificacionesWa extends NotificationListenerService {
         PendingIntent p = responder;
         if (p == null) return false;
         try {
+            Bitacora.log("WhatsApp: el botón de contestar es " + (p.isActivity() ? "una pantalla (activity)" : p.isBroadcast() ? "un aviso interno (broadcast)"
+                    : p.isService() || p.isForegroundService() ? "un servicio" : "de otro tipo") + ".");
             Bundle opciones = ActivityOptions.makeBasic()
                     .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
             p.send(ctx, 0, null, null, null, null, opciones);
