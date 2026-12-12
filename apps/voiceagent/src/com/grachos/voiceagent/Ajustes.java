@@ -172,6 +172,10 @@ final class Ajustes {
                 .putString("msgwa_txt_sal", txtSal == null ? "" : txtSal.trim()).putString("msgwa_txt_ent", txtEnt == null ? "" : txtEnt.trim()).commit();
     }
 
+    /** Si el celular está bloqueado cuando Aria quiere escribir, dejar el mensaje en espera hasta que se desbloquee (por defecto sí). */
+    static boolean mensajeWaEsperarDesbloqueo(Context ctx) { return prefs(ctx).getBoolean("msgwa_esperar", true); }
+    static boolean guardarMensajeWaEsperar(Context ctx, boolean v) { return prefs(ctx).edit().putBoolean("msgwa_esperar", v).commit(); }
+
     /** «Quién es quién»: líneas «nombre = número» con los nombres tal como los muestra WhatsApp en la llamada. */
     static String agendaWa(Context ctx) { return prefs(ctx).getString("msgwa_agenda", ""); }
     static boolean guardarAgendaWa(Context ctx, String texto) { return prefs(ctx).edit().putString("msgwa_agenda", texto == null ? "" : texto.trim()).commit(); }

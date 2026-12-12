@@ -338,6 +338,10 @@ public class LlamadaService extends Service {
         maxTimbreS = Ajustes.maxTimbre(this);
         modoPreambulo = Ajustes.modo(this);
         getExternalFilesDir(null); // crea …/files/ para que la Mac pueda dejar secreto.txt
+        alDesbloquear = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { alDesbloquearWa(); }
+        };
+        registerReceiver(alDesbloquear, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
@@ -833,6 +837,7 @@ public class LlamadaService extends Service {
 
     @Override
     public void onDestroy() {
+        try { if (alDesbloquear != null) unregisterReceiver(alDesbloquear); } catch (RuntimeException ignorado) { /* ya estaba sin registrar */ }
         activo = null;
         cancelarTemporizadores();
         if (sesion != null) { sesion.cerrar(); sesion = null; }
@@ -1078,7 +1083,7 @@ public class LlamadaService extends Service {
                 salio = pulsarEnviarWa(msg);
             }
             if (!salio) {
-                if (bloqueadaWa) { Bitacora.log(avisoBloqueada()); return false; }
+                if (bloqueadaWa) { alBloquearWa(quien, nombre, tipo); return false; }
                 try { Bitacora.log("Mensaje de WhatsApp: no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
                         + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
                 return false;
@@ -1108,10 +1113,52 @@ public class LlamadaService extends Service {
     private volatile String ultimoXmlWa = "";
     private volatile boolean bloqueadaWa; // la última espera de pantalla vio la pantalla de bloqueo (PIN) en vez de WhatsApp
 
+    private static final class MensajeEnEspera {
+        final String quien, nombre, paquete; final int tipo; final boolean entrante; final long t = System.currentTimeMillis();
+        MensajeEnEspera(String quien, String nombre, String paquete, int tipo, boolean entrante) {
+            this.quien = quien; this.nombre = nombre; this.paquete = paquete; this.tipo = tipo; this.entrante = entrante;
+        }
+    }
+    private volatile MensajeEnEspera enEsperaWa;      // mensaje que no se pudo escribir porque el celular estaba bloqueado
+    private volatile boolean reintentandoEsperaWa;
+    private android.content.BroadcastReceiver alDesbloquear;
+    private static final long CADUCA_ESPERA_MS = 60L * 60 * 1000;
+
+    /** El celular está bloqueado (PIN/huella: no se puede quitar): se avisa y, si la persona lo permite, el mensaje espera al desbloqueo. */
+    private void alBloquearWa(String quien, String nombre, int tipo) {
+        Bitacora.log(avisoBloqueada());
+        if (reintentandoEsperaWa || !Ajustes.mensajeWaEsperarDesbloqueo(this)) { Bitacora.log("Mensaje de WhatsApp: no lo mando."); return; }
+        enEsperaWa = new MensajeEnEspera(quien, nombre, paqueteWa(), tipo, direccionEntrante);
+        Bitacora.log("Mensaje de WhatsApp: lo dejo en espera; se enviará cuando desbloquees el celular (si es dentro de los próximos 60 min).");
+    }
+
+    /** El celular se desbloqueó (ACTION_USER_PRESENT): si hay un mensaje en espera y Aria está libre, se envía. */
+    private void alDesbloquearWa() {
+        final MensajeEnEspera m = enEsperaWa;
+        if (m == null) return;
+        if (System.currentTimeMillis() - m.t > CADUCA_ESPERA_MS) { enEsperaWa = null; Bitacora.log("Mensaje de WhatsApp en espera: ya pasó más de una hora; lo descarto."); return; }
+        if (enCurso || marcandoWa || campanaActiva) return; // sigue en espera: se intenta en el próximo desbloqueo
+        enEsperaWa = null;
+        new Thread(() -> {
+            try {
+                Thread.sleep(3000); // que termine la animación de desbloqueo
+                Bitacora.log("Mensaje de WhatsApp: desbloqueaste el celular; envío el mensaje que estaba en espera.");
+                paqueteWaOrden = m.paquete;
+                direccionEntrante = m.entrante;
+                reintentandoEsperaWa = true;
+                enviarMensajeWa(m.quien, m.nombre, m.tipo);
+            } catch (Exception e) {
+                Bitacora.log("Mensaje de WhatsApp en espera: no pude enviarlo (" + e + ").");
+            } finally {
+                reintentandoEsperaWa = false;
+            }
+        }, "mensaje-en-espera").start();
+    }
+
     private String avisoBloqueada() { return AVISO_BLOQUEADA + " Estado: " + estadoBloqueoWa(); }
 
     private static final String AVISO_BLOQUEADA = "Mensaje de WhatsApp: el celular sigue BLOQUEADO (se ve la pantalla de bloqueo) aunque intenté quitarlo, no puedo abrir WhatsApp. "
-            + "Si tu bloqueo pide PIN, huella o patrón, Aria no lo puede quitar: deja la pantalla desbloqueada, alarga el tiempo de apagado o usa Smart Lock; no mando nada.";
+            + "Si tu bloqueo pide PIN, huella o patrón, Aria no lo puede quitar: deja la pantalla desbloqueada, alarga el tiempo de apagado o usa Smart Lock.";
 
     /** Estado de pantalla y bloqueo para la Bitácora (solo banderas del sistema, sin datos de nadie). */
     private String estadoBloqueoWa() {
@@ -1206,7 +1253,7 @@ public class LlamadaService extends Service {
             abrirWa(MensajeWa.urlSinNumero(msg));
             fila = esperarNombreWa(nombre, 10000);
         }
-        if (fila == null && bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
+        if (fila == null && bloqueadaWa) { alBloquearWa("", nombre, tipo); salirDelSelectorWa(); return false; }
         if (fila == null) { // no está a la vista: se busca con la lupa
             UiWhatsapp.Nodo lupa = esperarWaLibre(UiWhatsapp.BUSCAR, 3000);
             String t = MensajeWa.paraTeclear(nombre);
@@ -1216,7 +1263,7 @@ public class LlamadaService extends Service {
                 shellLocal("input text '" + t + "'");
                 Thread.sleep(1200);
                 fila = esperarNombreWa(nombre, 6000);
-                if (fila == null && bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
+                if (fila == null && bloqueadaWa) { alBloquearWa("", nombre, tipo); salirDelSelectorWa(); return false; }
             }
         }
         if (fila == null) {
@@ -1226,7 +1273,7 @@ public class LlamadaService extends Service {
         }
         tocarWa(fila);
         if (!pulsarEnviarWa(msg)) {
-            if (bloqueadaWa) { Bitacora.log(avisoBloqueada()); salirDelSelectorWa(); return false; }
+            if (bloqueadaWa) { alBloquearWa("", nombre, tipo); salirDelSelectorWa(); return false; }
             try { Bitacora.log("Mensaje de WhatsApp: elegí el chat de «" + nombre + "» pero no pude enviarlo (sin botón «Enviar» o el texto siguió como borrador); en pantalla había: "
                     + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa)) + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
             salirDelSelectorWa();
