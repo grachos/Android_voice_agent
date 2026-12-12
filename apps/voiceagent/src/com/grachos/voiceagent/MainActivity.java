@@ -399,7 +399,7 @@ public class MainActivity extends Activity {
         chkWaAmbos.setOnCheckedChangeListener((b, marcado) -> { Ajustes.guardarEntrantesAmbosWa(this, marcado); pintarEntrantes(); });
         tw.addView(chkWaAmbos);
         texto(tw, "Mensaje escrito", 13, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
-        texto(tw, "Aria puede dejar un mensaje en el chat cuando la llamada no se concreta. Siempre aclara que es una inteligencia artificial. Máximo uno por número cada 12 horas y 20 al día. La pantalla debe estar encendida y desbloqueada. {nombre} se cambia por el nombre de la fila (en campañas).", 12, SUAVE);
+        texto(tw, "Aria puede dejar un mensaje en el chat cuando la llamada no se concreta. Siempre aclara que es una inteligencia artificial. Si Aria llama primero: máximo uno por número cada 12 horas y 20 al día. Si te llamaron a ti y Aria contestó: puede escribirle cada vez (con un respiro de 1 minuto). La pantalla debe estar encendida y desbloqueada. {nombre} se cambia por el nombre de la fila (en campañas).", 12, SUAVE);
         tw.addView(chkMsgSal);
         txtMsgSal = campo(tw, "Mensaje para salientes", Ajustes.mensajeWaTextoSaliente(this).isEmpty() ? MensajeWa.DEFECTO_SALIENTE : Ajustes.mensajeWaTextoSaliente(this),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);

@@ -1062,8 +1062,8 @@ public class LlamadaService extends Service {
                 Bitacora.log("Mensaje de WhatsApp: no hay un número ni un nombre a quien escribirle; no mando nada.");
                 return false;
             }
-            if (!Ajustes.mensajeWaPermitido(this, d, System.currentTimeMillis())) {
-                Bitacora.log("Mensaje de WhatsApp: ya le escribí a ese número hace poco (o llegué al tope de " + MensajeWa.MAX_DIA + " al día); no mando otro.");
+            if (!Ajustes.mensajeWaPermitido(this, d, System.currentTimeMillis(), direccionEntrante)) {
+                Bitacora.log("Mensaje de WhatsApp: ya le escribí a ese número hace poco (o llegué al tope del día); no mando otro.");
                 return false;
             }
             String msg = tipo == MSG_ENTRANTE ? MensajeWa.armar(Ajustes.mensajeWaTextoEntrante(this), nombre, MensajeWa.DEFECTO_ENTRANTE)
@@ -1079,7 +1079,7 @@ public class LlamadaService extends Service {
             }
             tocarWa(enviar);
             Thread.sleep(1500);
-            Ajustes.anotarMensajeWa(this, d, System.currentTimeMillis());
+            Ajustes.anotarMensajeWa(this, d, System.currentTimeMillis(), direccionEntrante);
             Bitacora.log("Mensaje de WhatsApp: enviado.");
             return true;
         } catch (java.net.ConnectException e) {
@@ -1135,8 +1135,8 @@ public class LlamadaService extends Service {
      */
     private boolean enviarPorNombreWa(String nombre, int tipo) throws Exception {
         String clave = "n" + MensajeWa.normalizarNombre(nombre).replaceAll("[^a-z0-9]", "");
-        if (!Ajustes.mensajeWaPermitido(this, clave, System.currentTimeMillis())) {
-            Bitacora.log("Mensaje de WhatsApp: ya le escribí a «" + nombre + "» hace poco (o llegué al tope de " + MensajeWa.MAX_DIA + " al día); no mando otro.");
+        if (!Ajustes.mensajeWaPermitido(this, clave, System.currentTimeMillis(), direccionEntrante)) {
+            Bitacora.log("Mensaje de WhatsApp: ya le escribí a «" + nombre + "» hace poco (o llegué al tope del día); no mando otro.");
             return false;
         }
         String msg = tipo == MSG_ENTRANTE ? MensajeWa.armar(Ajustes.mensajeWaTextoEntrante(this), nombre, MensajeWa.DEFECTO_ENTRANTE)
@@ -1172,7 +1172,7 @@ public class LlamadaService extends Service {
         }
         tocarWa(enviar);
         Thread.sleep(1500);
-        Ajustes.anotarMensajeWa(this, clave, System.currentTimeMillis());
+        Ajustes.anotarMensajeWa(this, clave, System.currentTimeMillis(), direccionEntrante);
         Bitacora.log("Mensaje de WhatsApp: enviado (por nombre).");
         return true;
     }

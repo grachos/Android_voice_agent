@@ -189,20 +189,27 @@ final class Ajustes {
 
     static boolean guardarEntrantesAmbosWa(Context ctx, boolean ambos) { return prefs(ctx).edit().putBoolean("ent_wa_ambos", ambos).commit(); }
 
-    /** ¿Se puede escribir a este número ahora? A lo más 20 mensajes al día y uno por número cada 12 h. */
-    static boolean mensajeWaPermitido(Context ctx, String digitos, long ahoraMs) {
+    /** ¿Se puede escribir a este número ahora? Si Aria contacta: 20 al día y uno por número cada 12 h. Si responde a una entrante: casi sin límite. */
+    static boolean mensajeWaPermitido(Context ctx, String digitos, long ahoraMs) { return mensajeWaPermitido(ctx, digitos, ahoraMs, false); }
+
+    /** `respuesta`: la persona llamó primero (entrante). Cuentas y topes aparte de los mensajes que Aria inicia. */
+    static boolean mensajeWaPermitido(Context ctx, String digitos, long ahoraMs, boolean respuesta) {
         SharedPreferences p = prefs(ctx);
-        int hoyN = hoy().equals(p.getString("msgwa_dia", "")) ? p.getInt("msgwa_n", 0) : 0;
-        if (hoyN >= MensajeWa.MAX_DIA) return false;
+        String sfx = respuesta ? "r" : "";
+        int hoyN = hoy().equals(p.getString("msgwa_" + sfx + "dia", "")) ? p.getInt("msgwa_" + sfx + "n", 0) : 0;
         long ultimo;
-        try { ultimo = Long.parseLong(p.getString("msgwa_ult_" + digitos, "0")); } catch (NumberFormatException e) { ultimo = 0; }
-        return ahoraMs - ultimo >= MensajeWa.ENTRE_MENSAJES_MS;
+        try { ultimo = Long.parseLong(p.getString("msgwa_" + sfx + "ult_" + digitos, "0")); } catch (NumberFormatException e) { ultimo = 0; }
+        return MensajeWa.pasa(hoyN, ultimo, ahoraMs, respuesta);
     }
 
-    static void anotarMensajeWa(Context ctx, String digitos, long ahoraMs) {
+    static void anotarMensajeWa(Context ctx, String digitos, long ahoraMs) { anotarMensajeWa(ctx, digitos, ahoraMs, false); }
+
+    static void anotarMensajeWa(Context ctx, String digitos, long ahoraMs, boolean respuesta) {
         SharedPreferences p = prefs(ctx);
-        int hoyN = hoy().equals(p.getString("msgwa_dia", "")) ? p.getInt("msgwa_n", 0) : 0;
-        p.edit().putString("msgwa_dia", hoy()).putInt("msgwa_n", hoyN + 1).putString("msgwa_ult_" + digitos, String.valueOf(ahoraMs)).commit();
+        String sfx = respuesta ? "r" : "";
+        int hoyN = hoy().equals(p.getString("msgwa_" + sfx + "dia", "")) ? p.getInt("msgwa_" + sfx + "n", 0) : 0;
+        p.edit().putString("msgwa_" + sfx + "dia", hoy()).putInt("msgwa_" + sfx + "n", hoyN + 1)
+                .putString("msgwa_" + sfx + "ult_" + digitos, String.valueOf(ahoraMs)).commit();
     }
 
     private static String hoy() {

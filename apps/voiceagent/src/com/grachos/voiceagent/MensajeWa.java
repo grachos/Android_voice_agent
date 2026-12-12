@@ -13,6 +13,16 @@ final class MensajeWa {
     static final int MAX = 500;
     static final int MAX_DIA = 20;
     static final long ENTRE_MENSAJES_MS = 12L * 60 * 60 * 1000;
+    // Respuestas a quien llamó PRIMERO a la persona (entrantes): no es contactar a alguien que no escribió, así que casi sin límite;
+    // solo un respiro de 1 min por persona (evita un doble envío por un fallo) y un tope enorme por si algo se descontrola.
+    static final int MAX_DIA_RESPUESTAS = 200;
+    static final long ENTRE_RESPUESTAS_MS = 60_000L;
+
+    /** ¿Toca dejar pasar este mensaje? `respuesta` = la persona llamó primero (entrante); si no, Aria contacta: tope estricto. */
+    static boolean pasa(int enviadosHoy, long ultimoMs, long ahoraMs, boolean respuesta) {
+        if (enviadosHoy >= (respuesta ? MAX_DIA_RESPUESTAS : MAX_DIA)) return false;
+        return ahoraMs - ultimoMs >= (respuesta ? ENTRE_RESPUESTAS_MS : ENTRE_MENSAJES_MS);
+    }
     static final String AVISO_IA = "Soy Aria, agente artificial. ";
     static final String DEFECTO_SALIENTE = "Hola {nombre}, soy Aria, agente artificial. Te llamé hace un momento y no pude hablar contigo. "
             + "Cuando puedas, responde este mensaje y te atiendo.";

@@ -865,6 +865,11 @@ public class PruebaMac {
             comprueba(flecha != null && flecha.cx() == 650 && flecha.cy() == 1450, "enviar: la flecha sin etiqueta se halla por su id «send»");
             comprueba(UiWhatsapp.buscarPorId(chatEnviar, "sendx") == null && UiWhatsapp.buscar(UiWhatsapp.parsear(chatEnviar), UiWhatsapp.ENVIAR) == null, "enviar: sin etiqueta, la búsqueda por texto no lo ve (por eso el respaldo)");
             comprueba(UiWhatsapp.tocablesAbajo(chatEnviar).contains("send") && !UiWhatsapp.tocablesAbajo(chatEnviar).contains("Llamada perdida"), "enviar: el diagnóstico lista lo tocable abajo, sin textos de chats");
+            long hora = 3_600_000L;
+            comprueba(!MensajeWa.pasa(0, 10 * hora, 11 * hora, false) && MensajeWa.pasa(0, 0, 13 * hora, false), "tope: si Aria contacta, uno por número cada 12 h");
+            comprueba(MensajeWa.pasa(5, 1000, 1000 + 61_000, true) && !MensajeWa.pasa(5, 1000, 1000 + 30_000, true), "tope: si responde a una entrante, solo 1 min de respiro");
+            comprueba(MensajeWa.pasa(150, 0, hora, true) && !MensajeWa.pasa(200, 0, hora, true), "tope: respuestas a entrantes hasta 200 al día");
+            comprueba(!MensajeWa.pasa(20, 0, 100 * hora, false), "tope: Aria que contacta sigue en 20 al día");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
