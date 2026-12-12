@@ -339,7 +339,10 @@ public class LlamadaService extends Service {
         modoPreambulo = Ajustes.modo(this);
         getExternalFilesDir(null); // crea …/files/ para que la Mac pueda dejar secreto.txt
         alDesbloquear = new android.content.BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent i) { alDesbloquearWa(); }
+            @Override public void onReceive(Context c, Intent i) {
+                if (enEsperaWa != null) Bitacora.log("Desbloqueo detectado; hay un mensaje de WhatsApp en espera.");
+                alDesbloquearWa();
+            }
         };
         registerReceiver(alDesbloquear, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_NOT_EXPORTED);
     }
@@ -1062,6 +1065,11 @@ public class LlamadaService extends Service {
             if (!activo) return false;
             String pais = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE).getString("ui_campana_pais", "57");
             if (direccionEntrante && tipo != MSG_SALIENTE && intentarRespuestaRapidaWa(nombre == null || nombre.trim().isEmpty() ? numero : nombre.trim(), tipo)) return true;
+            if (bloqueoSeguroWa()) { // PIN/huella: no se toca la pantalla (no se puede quitar); el mensaje espera al desbloqueo
+                Bitacora.log("Mensaje de WhatsApp: el celular tiene el bloqueo seguro puesto; no toco la pantalla.");
+                alBloquearWa(quien, nombre, tipo);
+                return false;
+            }
             String d = MensajeWa.destino(quien, pais);
             if (d.isEmpty()) {
                 if (nombre != null && !nombre.trim().isEmpty() && MensajeWa.numeroDeTitulo(nombre).isEmpty()) return enviarPorNombreWa(nombre.trim(), tipo);
@@ -1121,7 +1129,8 @@ public class LlamadaService extends Service {
     private boolean intentarRespuestaRapidaWa(String contacto, int tipo) throws InterruptedException {
         if (contacto == null || contacto.isEmpty()) return false;
         long desde = tEntranteMs;
-        long fin = SystemClock.elapsedRealtime() + (tipo == MSG_ENTRANTE ? 6000 : 0);
+        // El aviso de «llamada perdida» tarda ~2 s; tras una llamada contestada, WhatsApp publicó el suyo unos 9 s después (visto en el A07).
+        long fin = SystemClock.elapsedRealtime() + (tipo == MSG_ENTRANTE ? 6000 : 15000);
         boolean hay = NotificacionesWa.hayRapida(paqueteWa(), contacto, desde);
         while (!hay && SystemClock.elapsedRealtime() < fin) { Thread.sleep(500); hay = NotificacionesWa.hayRapida(paqueteWa(), contacto, desde); }
         if (!hay) { Bitacora.log("Mensaje de WhatsApp: no hay un aviso de «" + contacto + "» con respuesta rápida; pruebo abriendo WhatsApp."); return false; }
@@ -1151,20 +1160,50 @@ public class LlamadaService extends Service {
     private static final long CADUCA_ESPERA_MS = 60L * 60 * 1000;
 
     /** El celular está bloqueado (PIN/huella: no se puede quitar): se avisa y, si la persona lo permite, el mensaje espera al desbloqueo. */
+    private boolean bloqueoSeguroWa() {
+        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+        return km != null && km.isKeyguardLocked() && km.isDeviceSecure();
+    }
+
+    private volatile boolean vigilandoDesbloqueo;
+
+    /** Respaldo del aviso de desbloqueo: cada 2 s mira si el celular ya está desbloqueado y con la pantalla encendida. */
+    private void vigilarDesbloqueoWa() {
+        if (vigilandoDesbloqueo) return;
+        vigilandoDesbloqueo = true;
+        new Thread(() -> {
+            try {
+                android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+                PowerManager pm = getSystemService(PowerManager.class);
+                while (true) {
+                    MensajeEnEspera m = enEsperaWa;
+                    if (m == null || System.currentTimeMillis() - m.t > CADUCA_ESPERA_MS) break;
+                    Thread.sleep(2000);
+                    if (km != null && !km.isKeyguardLocked() && pm != null && pm.isInteractive()) alDesbloquearWa();
+                }
+            } catch (InterruptedException ignorado) { /* servicio apagándose */ }
+            finally { vigilandoDesbloqueo = false; }
+        }, "vigila-desbloqueo").start();
+    }
+
     private void alBloquearWa(String quien, String nombre, int tipo) {
         Bitacora.log(avisoBloqueada());
         if (reintentandoEsperaWa || !Ajustes.mensajeWaEsperarDesbloqueo(this)) { Bitacora.log("Mensaje de WhatsApp: no lo mando."); return; }
         enEsperaWa = new MensajeEnEspera(quien, nombre, paqueteWa(), tipo, direccionEntrante);
         Bitacora.log("Mensaje de WhatsApp: lo dejo en espera; se enviará cuando desbloquees el celular (si es dentro de los próximos 60 min).");
+        vigilarDesbloqueoWa();
     }
 
     /** El celular se desbloqueó (ACTION_USER_PRESENT): si hay un mensaje en espera y Aria está libre, se envía. */
     private void alDesbloquearWa() {
-        final MensajeEnEspera m = enEsperaWa;
-        if (m == null) return;
-        if (System.currentTimeMillis() - m.t > CADUCA_ESPERA_MS) { enEsperaWa = null; Bitacora.log("Mensaje de WhatsApp en espera: ya pasó más de una hora; lo descarto."); return; }
-        if (enCurso || marcandoWa || campanaActiva) return; // sigue en espera: se intenta en el próximo desbloqueo
-        enEsperaWa = null;
+        final MensajeEnEspera m;
+        synchronized (this) { // lo llaman el aviso de desbloqueo y el sondeo: solo uno debe tomarlo
+            m = enEsperaWa;
+            if (m == null) return;
+            if (System.currentTimeMillis() - m.t > CADUCA_ESPERA_MS) { enEsperaWa = null; Bitacora.log("Mensaje de WhatsApp en espera: ya pasó más de una hora; lo descarto."); return; }
+            if (enCurso || marcandoWa || campanaActiva) return; // sigue en espera: se intenta en el próximo desbloqueo
+            enEsperaWa = null;
+        }
         new Thread(() -> {
             try {
                 Thread.sleep(3000); // que termine la animación de desbloqueo
