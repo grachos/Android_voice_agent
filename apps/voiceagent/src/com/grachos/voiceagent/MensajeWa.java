@@ -50,6 +50,23 @@ final class MensajeWa {
         return d.length() >= 8 && d.length() <= 15 ? d : "";
     }
 
+    /** Nombre para comparar: sin tildes, en minúsculas y con los espacios (también los raros) normalizados. */
+    static String normalizarNombre(String n) {
+        if (n == null) return "";
+        String d = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return d.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s\\u00a0\\u200b-\\u200f\\u202a-\\u202e]+", " ").trim();
+    }
+
+    /** 2 = mismo nombre (sin tildes ni mayúsculas); 1 = uno es parte del otro («Graziany» y «Graziany Gómez»); 0 = distintos. */
+    static int coincideNombre(String aviso, String contacto) {
+        String a = normalizarNombre(aviso), b = normalizarNombre(contacto);
+        if (a.isEmpty() || b.isEmpty()) return 0;
+        if (a.equals(b)) return 2;
+        java.util.Set<String> pa = new java.util.HashSet<>(java.util.Arrays.asList(a.split(" ")));
+        java.util.Set<String> pb = new java.util.HashSet<>(java.util.Arrays.asList(b.split(" ")));
+        return pa.containsAll(pb) || pb.containsAll(pa) ? 1 : 0;
+    }
+
     /** Número de WhatsApp (con país, solo dígitos) a partir de lo que llegó; «» si no es un número usable. */
     static String destino(String quien, String pais) {
         String d = quien == null ? "" : quien.replaceAll("[^0-9]", "");

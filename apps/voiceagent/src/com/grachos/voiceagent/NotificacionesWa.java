@@ -148,20 +148,32 @@ public class NotificacionesWa extends NotificationListenerService {
             Bitacora.log("WhatsApp: no sé el número de «" + titulo + "» (falta el permiso de Contactos: corre configurar_app); no podré escribirle.");
             return "";
         }
-        java.util.Map<String, String> unicos = new java.util.LinkedHashMap<>();
+        // Se leen los contactos con teléfono y se comparan los nombres sin tildes ni mayúsculas; si no hay uno igual, se acepta uno
+        // que contenga al otro («Graziany» / «Graziany Gómez») solo si en total sale UN número.
+        java.util.Map<String, String> iguales = new java.util.LinkedHashMap<>(), parecidos = new java.util.LinkedHashMap<>();
+        int revisados = 0;
         try (Cursor c = ctx.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER}, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + "=?",
-                new String[]{titulo}, null)) {
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null)) {
             while (c != null && c.moveToNext()) {
-                String n = c.getString(0) == null ? "" : c.getString(0).replaceAll("[^0-9]", "");
-                if (n.length() >= 8) unicos.put(n.length() > 10 ? n.substring(n.length() - 10) : n, n);
+                revisados++;
+                String n = c.getString(1) == null ? "" : c.getString(1).replaceAll("[^0-9]", "");
+                if (n.length() < 8) continue;
+                int k = MensajeWa.coincideNombre(titulo, c.getString(0));
+                String clave = n.length() > 10 ? n.substring(n.length() - 10) : n;
+                if (k == 2) iguales.put(clave, n);
+                else if (k == 1) parecidos.put(clave, n);
             }
         } catch (RuntimeException ex) {
             Bitacora.log("WhatsApp: no pude leer Contactos (" + ex.getClass().getSimpleName() + ").");
             return "";
         }
-        if (unicos.size() == 1) return unicos.values().iterator().next();
-        Bitacora.log("WhatsApp: «" + titulo + "» " + (unicos.isEmpty() ? "no está en Contactos" : "tiene varios números en Contactos") + "; no podré escribirle.");
+        java.util.Map<String, String> unicos = iguales.isEmpty() ? parecidos : iguales;
+        if (unicos.size() == 1) {
+            if (iguales.isEmpty()) Bitacora.log("WhatsApp: «" + titulo + "» no está igual en Contactos; uso el único contacto de nombre parecido.");
+            return unicos.values().iterator().next();
+        }
+        Bitacora.log("WhatsApp: «" + titulo + "» " + (unicos.isEmpty() ? "no está en Contactos (revisé " + revisados + " números)" : "tiene varios números en Contactos")
+                + "; no podré escribirle.");
         return "";
     }
 

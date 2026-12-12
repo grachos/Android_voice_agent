@@ -841,6 +841,10 @@ public class PruebaMac {
                     "telecom: sin ids en la salida cae al método viejo");
             comprueba(MensajeWa.numeroDeTitulo("+57 300 123 4567").equals("573001234567"), "título con número → dígitos");
             comprueba(MensajeWa.numeroDeTitulo("Graziany Gómez").isEmpty() && MensajeWa.numeroDeTitulo("Juan 2").isEmpty(), "título con nombre → sin número");
+            comprueba(MensajeWa.coincideNombre("Graziany Gómez", "graziany gomez") == 2, "nombres: sin tildes ni mayúsculas son iguales");
+            comprueba(MensajeWa.coincideNombre("Graziany\u00a0Gómez", "Graziany  Gomez ") == 2, "nombres: espacios raros no importan");
+            comprueba(MensajeWa.coincideNombre("Graziany Gómez", "Graziany") == 1, "nombres: «Graziany» es parte de «Graziany Gómez»");
+            comprueba(MensajeWa.coincideNombre("Graziany Gómez", "Miguel Rueda") == 0 && MensajeWa.coincideNombre("", "x") == 0, "nombres: distintos no coinciden");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
