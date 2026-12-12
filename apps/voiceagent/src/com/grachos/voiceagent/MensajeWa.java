@@ -19,11 +19,19 @@ final class MensajeWa {
     static final String DEFECTO_ENTRANTE = "Hola, soy Aria, agente artificial. Vi tu llamada y no alcancé a contestar. "
             + "Cuéntame por aquí en qué te puedo ayudar.";
 
+    static final String DEFECTO_CORTE = "Hola {nombre}, soy Aria, agente artificial. Parece que se cortó la llamada. "
+            + "Si quedó algo pendiente, escríbeme por aquí y te ayudo.";
+
     private MensajeWa() {}
 
     /** Plantilla con {nombre} → texto final. Sin nombre, se quita «{nombre}» y el espacio que lo precede (queda «Hola, soy…»). */
     static String armar(String plantilla, String nombre, boolean entrante) {
-        String base = plantilla == null || plantilla.trim().isEmpty() ? (entrante ? DEFECTO_ENTRANTE : DEFECTO_SALIENTE) : plantilla.trim();
+        return armar(plantilla, nombre, entrante ? DEFECTO_ENTRANTE : DEFECTO_SALIENTE);
+    }
+
+    /** `defecto`: el texto de fábrica que se usa si la plantilla está vacía. */
+    static String armar(String plantilla, String nombre, String defecto) {
+        String base = plantilla == null || plantilla.trim().isEmpty() ? defecto : plantilla.trim();
         String n = nombre == null ? "" : nombre.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
         if (n.length() > 40) n = n.substring(0, 40).trim();
         String t = n.isEmpty() ? base.replaceAll(" *\\{nombre\\}", "") : base.replace("{nombre}", n);

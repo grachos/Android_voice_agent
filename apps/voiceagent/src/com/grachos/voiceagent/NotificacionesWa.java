@@ -47,7 +47,9 @@ public class NotificacionesWa extends NotificationListenerService {
         try {
             if (sbn == null) return;
             String paquete = sbn.getPackageName();
-            if (!Ajustes.whatsappPaquete(this).equals(paquete)) return; // solo el WhatsApp elegido (normal o Business)
+            if (!Ajustes.WA_NORMAL.equals(paquete) && !Ajustes.WA_BUSINESS.equals(paquete)) return;
+            // Se atiende el WhatsApp elegido, o los dos si la persona lo pidió.
+            boolean atender = Ajustes.whatsappPaquete(this).equals(paquete) || Ajustes.entrantesAmbosWa(this);
             Notification n = sbn.getNotification();
             if (n == null) return;
             PendingIntent contestar = null, colgar = null;
@@ -67,19 +69,27 @@ public class NotificacionesWa extends NotificationListenerService {
             // Diagnóstico: solo de notificaciones de llamada. Sin el texto del cuerpo.
             Bitacora.log("WhatsApp (notificación de llamada): categoría=" + n.category + ", de «" + titulo + "», botones: "
                     + (botones.length() == 0 ? "(ninguno)" : botones) + (n.fullScreenIntent != null ? ", pantalla completa" : ""));
+            if (!atender) {
+                Bitacora.log("WhatsApp: ignoro la llamada de " + (Ajustes.WA_BUSINESS.equals(paquete) ? "WhatsApp Business" : "WhatsApp")
+                        + " porque en Ajustes › WhatsApp elegiste el otro (marca «contestar de los dos» si quieres los dos).");
+                return;
+            }
             if (contestar == null) { // la notificación de la llamada en curso (solo «Colgar»): se guarda para poder colgar sin cerrar WhatsApp
                 if (colgar != null) { colgarLlamada = colgar; claveEnCurso = sbn.getKey(); }
                 return;
             }
             if (!Ajustes.entrantesWhatsapp(this) || !Ajustes.entrantesActivo(this)) return; // contestar solo si la persona lo activó
             long ahora = System.currentTimeMillis();
-            boolean repetida = sbn.getKey().equals(claveLlamada) && ahora - tClaveMs < 90_000;
-            responder = contestar; // WhatsApp suele reemitir la misma notificación mientras suena: se queda con el botón más nuevo
-            if (repetida) return;
+            // WhatsApp reemite la misma notificación mientras suena (se queda con el botón más nuevo), pero Business no siempre la borra
+            // al terminar: una llamada NUEVA llega con la misma clave. Por eso solo cuenta como repetida si es de hace menos de 15 s
+            // (antes eran 90 s y la segunda llamada seguida de Business se perdía).
+            boolean repetida = sbn.getKey().equals(claveLlamada) && ahora - tClaveMs < 15_000;
+            responder = contestar;
+            if (repetida) { Bitacora.log("WhatsApp: la notificación de la llamada se actualizó (misma llamada); sigo con ella."); return; }
             claveLlamada = sbn.getKey();
             tClaveMs = ahora;
             if (!LlamadaService.quiereEntranteWa(this, titulo)) return;
-            LlamadaService.alEntranteWa(this, titulo);
+            LlamadaService.alEntranteWa(this, titulo, paquete);
         } catch (RuntimeException ex) {
             Bitacora.log("Notificación de WhatsApp: no pude leerla (" + ex.getClass().getSimpleName() + ").");
         }

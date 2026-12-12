@@ -732,6 +732,13 @@ public class PruebaMac {
                 && Ajustes.mensajeWaPermitido(c, "573001112233", 1_000_000_000L + 1000),
                 "mensaje WhatsApp: un número solo recibe uno cada 12 h; otro número sí");
         for (int k = 0; k < MensajeWa.MAX_DIA; k++) Ajustes.anotarMensajeWa(c, "5730000000" + (10 + k), 1_000_000_000L);
+        comprueba(MensajeWa.armar("", "Ana", MensajeWa.DEFECTO_CORTE).contains("se cortó la llamada") && MensajeWa.armar("", "Ana", MensajeWa.DEFECTO_CORTE).contains("Ana")
+                && MensajeWa.armar("Se cortó", "", MensajeWa.DEFECTO_CORTE).startsWith(MensajeWa.AVISO_IA),
+                "mensaje WhatsApp: el de «cuelgan en medio» tiene su texto de fábrica y también aclara que es una IA");
+        comprueba(!Ajustes.mensajeWaCorte(c) && !Ajustes.entrantesAmbosWa(c), "WhatsApp: de fábrica no escribe si cuelgan y atiende solo el WhatsApp elegido");
+        Ajustes.guardarMensajeWaCorte(c, true, " Se cortó ");
+        Ajustes.guardarEntrantesAmbosWa(c, true);
+        comprueba(Ajustes.mensajeWaCorte(c) && Ajustes.mensajeWaTextoCorte(c).equals("Se cortó") && Ajustes.entrantesAmbosWa(c), "WhatsApp: «cuelgan en medio» y «los dos WhatsApp» se guardan");
         comprueba(!Ajustes.mensajeWaPermitido(c, "573009998877", 2_000_000_000L), "mensaje WhatsApp: tope de " + MensajeWa.MAX_DIA + " al día");
         Ajustes.sumarEntranteHoy(c);
         Ajustes.sumarEntranteHoy(c);

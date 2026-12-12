@@ -117,6 +117,7 @@ public class LlamadaService extends Service {
     static final String EXTRA_NUMERO = "numero";
     static final String EXTRA_TAREA = "tarea";    // lo que Aria debe hacer EN ESTA llamada (se suma a sus reglas fijas; máx. 1500 caracteres). No se guarda
     static final String EXTRA_PAUSA = "pausa_s";  // campaña: segundos entre una llamada y la siguiente (10–600; 30)
+    static final String EXTRA_WA_PAQUETE = "wa_paquete"; // entrante_wa: de cuál WhatsApp (normal o Business) llegó la llamada
     static final String EXTRA_WHATSAPP = "whatsapp"; // campaña: 1 = llamadas de WhatsApp (como «llamar_whatsapp»); 0 = llamada telefónica
     static final String EXTRA_TOKEN = "token";    // token efímero de Gemini (NUNCA se registra)
     static final String EXTRA_WORKER = "worker";  // URL del Worker que acuña el token
@@ -229,7 +230,9 @@ public class LlamadaService extends Service {
     private volatile boolean entrante;            // esta orden es una llamada ENTRANTE que Aria contesta
     private volatile boolean entranteContestada;  // ya le dije al sistema que conteste (si no, nunca cuelgo: la entrante sigue sonando)
     private volatile long tEntranteMs;            // cuándo empezó a sonar
+    private static final int MSG_SALIENTE = 0, MSG_ENTRANTE = 1, MSG_CORTE = 2; // cuál mensaje escrito de WhatsApp
     private volatile String waDestino = "", waNombre = ""; // a quién se marcó por WhatsApp (para escribirle si no contesta) y cómo se llama
+    private volatile String paqueteWaOrden = "";    // WhatsApp de ESTA orden (si vacío, el elegido en Ajustes)
     private volatile boolean direccionEntrante;   // esta orden es una llamada que Aria CONTESTA (chip o WhatsApp): usa el favorito de entrantes
     private volatile boolean entranteWaContestada; // WhatsApp entrante: ya toqué «Contestar» (después de eso ya no me hago a un lado)
     private volatile boolean marcandoWa;           // «llamar_whatsapp» está marcando o esperando que contesten
@@ -411,13 +414,18 @@ public class LlamadaService extends Service {
                 ayudanteVoip = true;
                 saludarAlContestar = true; // Aria se presenta apenas conecta
                 direccionEntrante = true;
+                {
+                    String pq = intent == null ? null : intent.getStringExtra(EXTRA_WA_PAQUETE);
+                    paqueteWaOrden = Ajustes.WA_BUSINESS.equals(pq) ? Ajustes.WA_BUSINESS : Ajustes.WA_NORMAL.equals(pq) ? Ajustes.WA_NORMAL : "";
+                }
                 tEntranteMs = System.currentTimeMillis();
                 Ajustes.sumarEntranteHoy(this);
                 marcandoWa = true;         // ocupa el servicio mientras suena y se contesta
                 cancelaMarcaWa = false;
                 entranteWaContestada = false;
                 Bitacora.log("WhatsApp entrante de «" + numero + "»: contesto tras " + Ajustes.entrantesTimbres(this) + " timbres (hoy van "
-                        + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + ").");
+                        + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + "), por "
+                        + (Ajustes.WA_BUSINESS.equals(paqueteWa()) ? "WhatsApp Business" : "WhatsApp") + ".");
                 actualizarNotificacion("WhatsApp", "Entrante de " + numero);
                 new Thread(this::atenderEntranteWa, "entrante-whatsapp").start();
                 break;
@@ -534,7 +542,13 @@ public class LlamadaService extends Service {
      * servicio sigue vivo entre dos órdenes, la segunda no hereda el techo que bajó el token ni el Worker de la primera.
      * Las perillas de audio (fuente, uso, aec) sí se quedan: fisica.sh y matriz.sh las fijan con `config` sin guardarlas.
      */
+    /** El WhatsApp de esta orden: el de la llamada entrante, o el elegido en Ajustes. */
+    private String paqueteWa() {
+        return paqueteWaOrden.isEmpty() ? Ajustes.whatsappPaquete(this) : paqueteWaOrden;
+    }
+
     private void prepararOrden() {
+        paqueteWaOrden = "";
         direccionEntrante = false;
         entrante = false;
         entranteContestada = false;
@@ -949,8 +963,8 @@ public class LlamadaService extends Service {
         return quiereEntrante(ctx, quien);
     }
 
-    static void alEntranteWa(Context ctx, String quien) {
-        Intent i = new Intent(ctx, LlamadaService.class).putExtra(EXTRA_CMD, "entrante_wa").putExtra(EXTRA_NUMERO, quien);
+    static void alEntranteWa(Context ctx, String quien, String paquete) {
+        Intent i = new Intent(ctx, LlamadaService.class).putExtra(EXTRA_CMD, "entrante_wa").putExtra(EXTRA_NUMERO, quien).putExtra(EXTRA_WA_PAQUETE, paquete);
         try {
             ctx.startForegroundService(i);
         } catch (RuntimeException e) {
@@ -972,7 +986,7 @@ public class LlamadaService extends Service {
             if (cancelaMarcaWa) {
                 // ¿La contestaste tú (Telecom la ve viva) o colgó quien llamaba antes de que Aria contestara (ya no hay llamada)?
                 Thread.sleep(1500);
-                if (estadoTelecomWa() == null) enviarMensajeWa(numero, "", true);
+                if (estadoTelecomWa() == null) enviarMensajeWa(numero, "", MSG_ENTRANTE);
                 finEntranteWa("la llamada ya no suena (la contestaste o colgaron)", false);
                 return;
             }
@@ -1006,9 +1020,10 @@ public class LlamadaService extends Service {
      * la pantalla debe estar encendida y desbloqueada). Solo si la persona lo activó; a lo más 1 por número cada 12 h y 20 al día.
      * Siempre dice que es una inteligencia artificial. @return true si lo envió.
      */
-    private boolean enviarMensajeWa(String quien, String nombre, boolean entrante) {
+    private boolean enviarMensajeWa(String quien, String nombre, int tipo) {
         try {
-            if (!(entrante ? Ajustes.mensajeWaEntrante(this) : Ajustes.mensajeWaSaliente(this))) return false;
+            boolean activo = tipo == MSG_ENTRANTE ? Ajustes.mensajeWaEntrante(this) : tipo == MSG_CORTE ? Ajustes.mensajeWaCorte(this) : Ajustes.mensajeWaSaliente(this);
+            if (!activo) return false;
             String pais = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE).getString("ui_campana_pais", "57");
             String d = MensajeWa.destino(quien, pais);
             if (d.isEmpty()) { Bitacora.log("Mensaje de WhatsApp: no hay un número legible a quien escribirle; no mando nada."); return false; }
@@ -1016,9 +1031,11 @@ public class LlamadaService extends Service {
                 Bitacora.log("Mensaje de WhatsApp: ya le escribí a ese número hace poco (o llegué al tope de " + MensajeWa.MAX_DIA + " al día); no mando otro.");
                 return false;
             }
-            String msg = MensajeWa.armar(entrante ? Ajustes.mensajeWaTextoEntrante(this) : Ajustes.mensajeWaTextoSaliente(this), nombre, entrante);
+            String msg = tipo == MSG_ENTRANTE ? MensajeWa.armar(Ajustes.mensajeWaTextoEntrante(this), nombre, MensajeWa.DEFECTO_ENTRANTE)
+                    : tipo == MSG_CORTE ? MensajeWa.armar(Ajustes.mensajeWaTextoCorte(this), nombre, MensajeWa.DEFECTO_CORTE)
+                    : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
             Bitacora.log("Mensaje de WhatsApp a " + d.substring(0, Math.min(4, d.length())) + "…: «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
-            shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + Ajustes.whatsappPaquete(this));
+            shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + paqueteWa());
             UiWhatsapp.Nodo enviar = esperarWa(UiWhatsapp.ENVIAR, 0, Integer.MAX_VALUE, 12000);
             if (enviar == null) {
                 try { Bitacora.log("Mensaje de WhatsApp: no encontré el botón «Enviar»; en pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
@@ -2454,7 +2471,7 @@ public class LlamadaService extends Service {
             File dir = getExternalFilesDir(null);
             if (dir == null) { Bitacora.log("Ayudante: no hay carpeta externa de la app para el token."); return null; }
             String token = ConexionAyudante.asegurarToken(dir);
-            String modoAyudante = ayudanteVoip ? "voip " + Ajustes.whatsappPaquete(this) : "";
+            String modoAyudante = ayudanteVoip ? "voip " + paqueteWa() : "";
             try {
                 return ConexionAyudante.tomar(token, ConexionAyudante.PUERTO, Bitacora::log, modoAyudante);
             } catch (java.net.ConnectException sinAyudante) {
@@ -2568,14 +2585,14 @@ public class LlamadaService extends Service {
             shellLocal("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
             if (waDesdeCero) {
                 Bitacora.log("WhatsApp: lo cierro y lo vuelvo a abrir para que el chat salga limpio.");
-                shellLocal("am force-stop " + Ajustes.whatsappPaquete(this));
+                shellLocal("am force-stop " + paqueteWa());
                 Thread.sleep(2000);
             }
             // Al abrir WhatsApp de cero, el enlace del chat a veces se pierde y queda la lista de chats: se pide hasta 3 veces.
             UiWhatsapp.Nodo llamar = null;
             for (int intento = 1; intento <= 3 && llamar == null && !cancelaMarcaWa; intento++) {
                 if (intento > 1) Bitacora.log("WhatsApp: el chat no abrió; lo pido otra vez (intento " + intento + " de 3).");
-                shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p " + Ajustes.whatsappPaquete(this));
+                shellLocal("am start -a android.intent.action.VIEW -d https://wa.me/" + digitos + " -p " + paqueteWa());
                 llamar = esperarBotonLlamadaWa(intento == 1 && waDesdeCero ? 15000 : 9000);
             }
             final boolean directa = waBotonDirecto;
@@ -2646,9 +2663,12 @@ public class LlamadaService extends Service {
                     if (terminada || !enCurso) return;
                     if (estadoTelecomWa() == null) {
                         if (++sin >= 2) {
+                            Bitacora.log("WhatsApp: la llamada terminó (Telecom ya no la ve).");
+                            // Colgaron en medio de la llamada: si la persona lo activó, Aria deja un mensaje (la sesión sigue abierta unos segundos).
+                            enviarMensajeWa(direccionEntrante ? numero : waDestino, direccionEntrante ? "" : waNombre, MSG_CORTE);
                             enAccion(() -> {
                                 if (terminada) return;
-                                Bitacora.log("WhatsApp: la llamada terminó (Telecom ya no la ve); cierro a Aria.");
+                                Bitacora.log("WhatsApp: cierro a Aria.");
                                 terminar("la otra persona colgó");
                             });
                             return;
@@ -2666,7 +2686,7 @@ public class LlamadaService extends Service {
         try { colgarWhatsapp(); } catch (Exception ignorado) {}
         waMarcadaPorMi = false;
         // No contestaron: si la persona lo activó, Aria deja un mensaje escrito (antes de cerrar el intento: la campaña espera).
-        if (!cancelaMarcaWa && motivo.startsWith("no contestaron")) enviarMensajeWa(waDestino, waNombre, false);
+        if (!cancelaMarcaWa && motivo.startsWith("no contestaron")) enviarMensajeWa(waDestino, waNombre, MSG_SALIENTE);
         marcandoWa = false;
         resultadoIntento = cancelaMarcaWa ? "cancelado" : motivo.startsWith("no contestaron") ? "no_contesto" : "fallo";
         intentoCerrado = true;
@@ -2674,7 +2694,7 @@ public class LlamadaService extends Service {
 
     /** Estado (DIALING, ACTIVE…) de la llamada de WhatsApp según Telecom; null si no hay ninguna. */
     private String estadoTelecomWa() throws Exception {
-        return UiWhatsapp.estadoTelecom(shellLocal("dumpsys telecom | grep 'tpac=ComponentInfo{" + Ajustes.whatsappPaquete(this) + "/'"), Ajustes.whatsappPaquete(this));
+        return UiWhatsapp.estadoTelecom(shellLocal("dumpsys telecom | grep 'tpac=ComponentInfo{" + paqueteWa() + "/'"), paqueteWa());
     }
 
     /**
@@ -2703,7 +2723,7 @@ public class LlamadaService extends Service {
                 }
             }
             // Último recurso: cerrar WhatsApp a la fuerza. Termina la llamada; WhatsApp vuelve a abrirse solo con el siguiente mensaje o llamada.
-            shellLocal("am force-stop " + Ajustes.whatsappPaquete(this));
+            shellLocal("am force-stop " + paqueteWa());
             String resto = estadoTelecomWa();
             for (int k = 0; k < 8 && resto != null; k++) { Thread.sleep(700); resto = estadoTelecomWa(); }
             Bitacora.log(resto == null ? "WhatsApp: llamada colgada (cerré WhatsApp a la fuerza)." : "WhatsApp: no pude colgar (Telecom aún dice " + resto + "). Cuelga a mano.");

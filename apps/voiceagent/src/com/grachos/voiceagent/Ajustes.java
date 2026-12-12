@@ -172,6 +172,19 @@ final class Ajustes {
                 .putString("msgwa_txt_sal", txtSal == null ? "" : txtSal.trim()).putString("msgwa_txt_ent", txtEnt == null ? "" : txtEnt.trim()).commit();
     }
 
+    /** Mensaje si cuelgan en medio de la llamada (cualquier dirección). */
+    static boolean mensajeWaCorte(Context ctx) { return prefs(ctx).getBoolean("msgwa_cor", false); }
+    static String mensajeWaTextoCorte(Context ctx) { return prefs(ctx).getString("msgwa_txt_cor", ""); }
+
+    static boolean guardarMensajeWaCorte(Context ctx, boolean activo, String texto) {
+        return prefs(ctx).edit().putBoolean("msgwa_cor", activo).putString("msgwa_txt_cor", texto == null ? "" : texto.trim()).commit();
+    }
+
+    /** Contestar entrantes de WhatsApp Y de WhatsApp Business (si no, solo del que se eligió). */
+    static boolean entrantesAmbosWa(Context ctx) { return prefs(ctx).getBoolean("ent_wa_ambos", false); }
+
+    static boolean guardarEntrantesAmbosWa(Context ctx, boolean ambos) { return prefs(ctx).edit().putBoolean("ent_wa_ambos", ambos).commit(); }
+
     /** ¿Se puede escribir a este número ahora? A lo más 20 mensajes al día y uno por número cada 12 h. */
     static boolean mensajeWaPermitido(Context ctx, String digitos, long ahoraMs) {
         SharedPreferences p = prefs(ctx);

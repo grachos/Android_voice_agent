@@ -384,14 +384,22 @@ public class MainActivity extends Activity {
             pintarEntrantes();
         });
         tw.addView(rgWa);
-        texto(tw, "Mensaje escrito", 13, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
-        texto(tw, "Aria puede dejar un mensaje en el chat cuando la llamada no se concreta. Siempre aclara que es una inteligencia artificial. Máximo uno por número cada 12 horas y 20 al día. La pantalla debe estar encendida y desbloqueada. {nombre} se cambia por el nombre de la fila (en campañas).", 12, SUAVE);
         chkMsgSal = new CheckBox(this);
         chkMsgSal.setText("Si no me contestan una llamada que hizo Aria");
         chkMsgSal.setTextColor(TEXTO);
         chkMsgSal.setButtonTintList(ColorStateList.valueOf(ACENTO));
         chkMsgSal.setChecked(Ajustes.mensajeWaSaliente(this));
         chkMsgSal.setSaveEnabled(false);
+        chkWaAmbos = new CheckBox(this);
+        chkWaAmbos.setText("Contestar entrantes de los dos (WhatsApp y WhatsApp Business)");
+        chkWaAmbos.setTextColor(TEXTO);
+        chkWaAmbos.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkWaAmbos.setChecked(Ajustes.entrantesAmbosWa(this));
+        chkWaAmbos.setSaveEnabled(false);
+        chkWaAmbos.setOnCheckedChangeListener((b, marcado) -> { Ajustes.guardarEntrantesAmbosWa(this, marcado); pintarEntrantes(); });
+        tw.addView(chkWaAmbos);
+        texto(tw, "Mensaje escrito", 13, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        texto(tw, "Aria puede dejar un mensaje en el chat cuando la llamada no se concreta. Siempre aclara que es una inteligencia artificial. Máximo uno por número cada 12 horas y 20 al día. La pantalla debe estar encendida y desbloqueada. {nombre} se cambia por el nombre de la fila (en campañas).", 12, SUAVE);
         tw.addView(chkMsgSal);
         txtMsgSal = campo(tw, "Mensaje para salientes", Ajustes.mensajeWaTextoSaliente(this).isEmpty() ? MensajeWa.DEFECTO_SALIENTE : Ajustes.mensajeWaTextoSaliente(this),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -403,6 +411,15 @@ public class MainActivity extends Activity {
         chkMsgEnt.setSaveEnabled(false);
         tw.addView(chkMsgEnt);
         txtMsgEnt = campo(tw, "Mensaje para entrantes", Ajustes.mensajeWaTextoEntrante(this).isEmpty() ? MensajeWa.DEFECTO_ENTRANTE : Ajustes.mensajeWaTextoEntrante(this),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        chkMsgCor = new CheckBox(this);
+        chkMsgCor.setText("Si cuelgan en medio de la llamada");
+        chkMsgCor.setTextColor(TEXTO);
+        chkMsgCor.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkMsgCor.setChecked(Ajustes.mensajeWaCorte(this));
+        chkMsgCor.setSaveEnabled(false);
+        tw.addView(chkMsgCor);
+        txtMsgCor = campo(tw, "Mensaje si cuelgan en medio", Ajustes.mensajeWaTextoCorte(this).isEmpty() ? MensajeWa.DEFECTO_CORTE : Ajustes.mensajeWaTextoCorte(this),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         estadoMsgWa = texto(tw, "", 12, TEXTO);
         boton(tw, "Guardar WhatsApp", ACENTO, v -> guardarMensajesWa());
@@ -844,8 +861,8 @@ public class MainActivity extends Activity {
 
     // ---- Llamadas entrantes ----
     private CheckBox chkEntrantes, chkEntCualquiera, chkEntWa;
-    private CheckBox chkMsgSal, chkMsgEnt;
-    private EditText txtMsgSal, txtMsgEnt;
+    private CheckBox chkMsgSal, chkMsgEnt, chkMsgCor, chkWaAmbos;
+    private EditText txtMsgSal, txtMsgEnt, txtMsgCor;
     private TextView estadoMsgWa;
     private RadioGroup rgWa;
     private RadioButton rbWaNormal, rbWaBusiness;
@@ -869,7 +886,7 @@ public class MainActivity extends Activity {
         boolean lista = !Ajustes.entrantesLista(this).trim().isEmpty();
         estadoEntrantes.setText("Encendido · " + (Ajustes.entrantesCualquiera(this) ? "a cualquiera" : lista ? "solo la lista" : "⚠ la lista está vacía: no contesta a nadie")
                 + " · tras " + Ajustes.entrantesTimbres(this) + " timbres · hoy " + Ajustes.entrantesHoy(this) + " de " + Ajustes.entrantesMaxDia(this) + "."
-                + (Ajustes.entrantesWhatsapp(this) ? "\n" + (Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? "WhatsApp Business" : "WhatsApp") + ": " + (NotificacionesWa.permitido(this) ? "acceso a notificaciones concedido." : "⚠ falta el acceso a notificaciones (Ajustes › Notificaciones › Acceso a notificaciones › Aria).") : ""));
+                + (Ajustes.entrantesWhatsapp(this) ? "\n" + (Ajustes.entrantesAmbosWa(this) ? "WhatsApp y WhatsApp Business" : Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? "WhatsApp Business" : "WhatsApp") + ": " + (NotificacionesWa.permitido(this) ? "acceso a notificaciones concedido." : "⚠ falta el acceso a notificaciones (Ajustes › Notificaciones › Acceso a notificaciones › Aria).") : ""));
     }
 
     private void ordenServicio(String cmd) {
@@ -884,7 +901,8 @@ public class MainActivity extends Activity {
     private void guardarMensajesWa() {
         String sal = txtMsgSal.getText().toString().trim(), ent = txtMsgEnt.getText().toString().trim();
         Ajustes.guardarMensajesWa(this, chkMsgSal.isChecked(), chkMsgEnt.isChecked(), sal, ent);
-        boolean algo = chkMsgSal.isChecked() || chkMsgEnt.isChecked();
+        Ajustes.guardarMensajeWaCorte(this, chkMsgCor.isChecked(), txtMsgCor.getText().toString().trim());
+        boolean algo = chkMsgSal.isChecked() || chkMsgEnt.isChecked() || chkMsgCor.isChecked();
         estadoMsgWa.setText(algo ? "Guardado. Así saldría un mensaje de salientes: «" + MensajeWa.armar(sal, "Ana", false) + "»" : "Guardado. Aria no escribe mensajes.");
     }
 
