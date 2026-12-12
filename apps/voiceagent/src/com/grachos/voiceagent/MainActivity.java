@@ -421,6 +421,10 @@ public class MainActivity extends Activity {
         tw.addView(chkMsgCor);
         txtMsgCor = campo(tw, "Mensaje si cuelgan en medio", Ajustes.mensajeWaTextoCorte(this).isEmpty() ? MensajeWa.DEFECTO_CORTE : Ajustes.mensajeWaTextoCorte(this),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        texto(tw, "WhatsApp no le da a Aria el número de quien llama, solo su nombre. Si el nombre no coincide con tus Contactos, escribe aquí "
+                + "a quién corresponde (nombre tal como sale en la llamada = número, uno por línea). Sin número, Aria no escribe.", 12, TEXTO);
+        txtAgendaWa = campo(tw, "Quién es quién (ej.: Graziany Gómez = 3001234567)", Ajustes.agendaWa(this),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         estadoMsgWa = texto(tw, "", 12, TEXTO);
         boton(tw, "Guardar WhatsApp", ACENTO, v -> guardarMensajesWa());
 
@@ -862,7 +866,7 @@ public class MainActivity extends Activity {
     // ---- Llamadas entrantes ----
     private CheckBox chkEntrantes, chkEntCualquiera, chkEntWa;
     private CheckBox chkMsgSal, chkMsgEnt, chkMsgCor, chkWaAmbos;
-    private EditText txtMsgSal, txtMsgEnt, txtMsgCor;
+    private EditText txtMsgSal, txtMsgEnt, txtMsgCor, txtAgendaWa;
     private TextView estadoMsgWa;
     private RadioGroup rgWa;
     private RadioButton rbWaNormal, rbWaBusiness;
@@ -902,6 +906,7 @@ public class MainActivity extends Activity {
         String sal = txtMsgSal.getText().toString().trim(), ent = txtMsgEnt.getText().toString().trim();
         Ajustes.guardarMensajesWa(this, chkMsgSal.isChecked(), chkMsgEnt.isChecked(), sal, ent);
         Ajustes.guardarMensajeWaCorte(this, chkMsgCor.isChecked(), txtMsgCor.getText().toString().trim());
+        Ajustes.guardarAgendaWa(this, txtAgendaWa.getText().toString());
         boolean algo = chkMsgSal.isChecked() || chkMsgEnt.isChecked() || chkMsgCor.isChecked();
         estadoMsgWa.setText(algo ? "Guardado. Así saldría un mensaje de salientes: «" + MensajeWa.armar(sal, "Ana", false) + "»" : "Guardado. Aria no escribe mensajes.");
     }

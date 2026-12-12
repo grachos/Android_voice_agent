@@ -172,6 +172,10 @@ final class Ajustes {
                 .putString("msgwa_txt_sal", txtSal == null ? "" : txtSal.trim()).putString("msgwa_txt_ent", txtEnt == null ? "" : txtEnt.trim()).commit();
     }
 
+    /** «Quién es quién»: líneas «nombre = número» con los nombres tal como los muestra WhatsApp en la llamada. */
+    static String agendaWa(Context ctx) { return prefs(ctx).getString("msgwa_agenda", ""); }
+    static boolean guardarAgendaWa(Context ctx, String texto) { return prefs(ctx).edit().putString("msgwa_agenda", texto == null ? "" : texto.trim()).commit(); }
+
     /** Mensaje si cuelgan en medio de la llamada (cualquier dirección). */
     static boolean mensajeWaCorte(Context ctx) { return prefs(ctx).getBoolean("msgwa_cor", false); }
     static String mensajeWaTextoCorte(Context ctx) { return prefs(ctx).getString("msgwa_txt_cor", ""); }

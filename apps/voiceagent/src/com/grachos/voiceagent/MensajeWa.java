@@ -67,6 +67,28 @@ final class MensajeWa {
         return pa.containsAll(pb) || pb.containsAll(pa) ? 1 : 0;
     }
 
+    /**
+     * Busca en la «agenda» de la persona (líneas «nombre = número», «nombre: número» o «nombre, número») el número de ese nombre.
+     * Prefiere el nombre igual; si no, uno parecido; solo si resulta UN número. «» si no hay o hay dudas.
+     */
+    static String buscarEnAgenda(String agenda, String titulo) {
+        if (agenda == null || titulo == null) return "";
+        java.util.Map<String, String> iguales = new java.util.LinkedHashMap<>(), parecidos = new java.util.LinkedHashMap<>();
+        for (String linea : agenda.split("\\r?\\n")) {
+            int i = -1;
+            for (char c : new char[]{'=', ':', ','}) { int k = linea.indexOf(c); if (k > 0 && (i < 0 || k < i)) i = k; }
+            if (i <= 0) continue;
+            String num = linea.substring(i + 1).replaceAll("[^0-9]", "");
+            if (num.length() < 8 || num.length() > 15) continue;
+            int k = coincideNombre(titulo, linea.substring(0, i));
+            String clave = num.length() > 10 ? num.substring(num.length() - 10) : num;
+            if (k == 2) iguales.put(clave, num);
+            else if (k == 1) parecidos.put(clave, num);
+        }
+        java.util.Map<String, String> u = iguales.isEmpty() ? parecidos : iguales;
+        return u.size() == 1 ? u.values().iterator().next() : "";
+    }
+
     /** Número de WhatsApp (con país, solo dígitos) a partir de lo que llegó; «» si no es un número usable. */
     static String destino(String quien, String pais) {
         String d = quien == null ? "" : quien.replaceAll("[^0-9]", "");

@@ -845,6 +845,11 @@ public class PruebaMac {
             comprueba(MensajeWa.coincideNombre("Graziany\u00a0Gómez", "Graziany  Gomez ") == 2, "nombres: espacios raros no importan");
             comprueba(MensajeWa.coincideNombre("Graziany Gómez", "Graziany") == 1, "nombres: «Graziany» es parte de «Graziany Gómez»");
             comprueba(MensajeWa.coincideNombre("Graziany Gómez", "Miguel Rueda") == 0 && MensajeWa.coincideNombre("", "x") == 0, "nombres: distintos no coinciden");
+            comprueba(MensajeWa.buscarEnAgenda("Graziany Gómez = 300 123 4567\nMiguel: 3109998888", "graziany gomez").equals("3001234567"), "agenda: nombre sin tildes → número");
+            comprueba(MensajeWa.buscarEnAgenda("Graziany = +57 300 123 4567", "Graziany Gómez").equals("573001234567"), "agenda: nombre parcial con número único");
+            comprueba(MensajeWa.buscarEnAgenda("Juan = 3001112222\nJuan Pérez = 3003334444", "Juan").equals("3001112222"), "agenda: gana el nombre igual");
+            comprueba(MensajeWa.buscarEnAgenda("Juan Pérez = 3001112222\nJuan Gómez = 3003334444", "Juan").isEmpty(), "agenda: parecidos con dos números → no adivina");
+            comprueba(MensajeWa.buscarEnAgenda("", "Ana").isEmpty() && MensajeWa.buscarEnAgenda("Ana = 123", "Ana").isEmpty(), "agenda: vacía o número corto → nada");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"

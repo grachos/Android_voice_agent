@@ -144,6 +144,25 @@ public class NotificacionesWa extends NotificationListenerService {
             }
         } catch (RuntimeException ignorado) { /* sin personas: se sigue por Contactos */ }
         if (titulo == null || titulo.isEmpty()) return "";
+        // ¿Algún campo del aviso trae un número? (solo se anotan los NOMBRES de los campos, nunca su contenido)
+        if (e != null) {
+            java.util.regex.Pattern tel = java.util.regex.Pattern.compile("\\+?\\d[\\d\\s\\-().]{6,18}\\d");
+            StringBuilder claves = new StringBuilder();
+            for (String k : e.keySet()) {
+                claves.append(k.replace("android.", "")).append(' ');
+                if (k.equals(Notification.EXTRA_TITLE)) continue;
+                Object v = e.get(k);
+                if (!(v instanceof CharSequence)) continue;
+                java.util.regex.Matcher m = tel.matcher((CharSequence) v);
+                while (m.find()) {
+                    String x = MensajeWa.numeroDeTitulo(m.group());
+                    if (!x.isEmpty()) { Bitacora.log("WhatsApp: el aviso trae el número en el campo «" + k.replace("android.", "") + "»."); return x; }
+                }
+            }
+            Bitacora.log("WhatsApp: el aviso de la llamada no trae un número (campos: " + claves.toString().trim() + ").");
+        }
+        String deAgenda = MensajeWa.buscarEnAgenda(Ajustes.agendaWa(ctx), titulo);
+        if (!deAgenda.isEmpty()) { Bitacora.log("WhatsApp: el número de «" + titulo + "» sale de tu agenda en Ajustes › WhatsApp."); return deAgenda; }
         if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             Bitacora.log("WhatsApp: no sé el número de «" + titulo + "» (falta el permiso de Contactos: corre configurar_app); no podré escribirle.");
             return "";
