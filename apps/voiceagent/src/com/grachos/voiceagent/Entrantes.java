@@ -8,7 +8,7 @@ final class Entrantes {
     /** Cuánto dura aproximadamente un timbre; «contestar tras N timbres» espera N × esto desde que empieza a sonar. */
     static final int TIMBRE_MS = 4000;
     static final int TIMBRES_DEFECTO = 3, TIMBRES_MAX = 10;
-    static final int MAX_DIA_DEFECTO = 5, MAX_DIA_TOPE = 30;
+    static final int MAX_DIA_DEFECTO = 5, MAX_DIA_TOPE = 100;
 
     private Entrantes() {}
 

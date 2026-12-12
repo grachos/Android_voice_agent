@@ -17,7 +17,7 @@
     { "binding": "TOPES", "id": "PEGA_AQUI_EL_ID_DE_TU_KV" }
   ],
   // Topes anti-abuso y anti-gasto: máximo de tokens por minuto y por día. Súbelos con cuidado.
-  "vars": { "TOPE_MINUTO": "3", "TOPE_DIA": "30" },
+  "vars": { "TOPE_MINUTO": "3", "TOPE_DIA": "100" },
   // Secretos: NUNCA en este archivo ni en git. Se suben con:
   //   npx wrangler secret put GEMINI_API_KEY_AQ    (tu llave de Google AI Studio)
   //   npx wrangler secret put LAB_DEVICE_SECRET    (el secreto de tu cel; lo sube configurar_app.sh)

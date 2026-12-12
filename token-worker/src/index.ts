@@ -188,7 +188,7 @@ export default {
     // Topes, fallando cerrados.
     const ahora = new Date();
     const topeMinuto = entero(env.TOPE_MINUTO, 3);
-    const topeDia = entero(env.TOPE_DIA, 30);
+    const topeDia = entero(env.TOPE_DIA, 100);
     const p = partesCdmx(ahora);
     const kMin = `min:${ahora.toISOString().slice(0, 16)}`;
     const kDia = `dia:${p.year}-${p.month}-${p.day}`;

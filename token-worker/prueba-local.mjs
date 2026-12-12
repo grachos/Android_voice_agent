@@ -318,14 +318,14 @@ try {
     const c = await pide({ ruta: "/token?max_min=2", secreto: SECRETO, cuerpo: JSON.stringify({ idioma: "en", max_min: 1 }) });
     const d = await pide({ secreto: SECRETO });
     const bien = (x, idioma, maxMin, quedan) => x.status === 200 && x.j?.ok === true && /^auth_tokens\/falso-\d+$/.test(x.j.token) && x.j.modelo === modelo && x.j.modo === "servicios" && x.j.idioma === idioma && x.j.maxMin === maxMin && x.j.quedanHoy === quedan;
-    revisa(bien(a, "es", 3, 29), `token sin parámetros: 200, auth_tokens/…, ${modelo}, modo servicios, idioma es, maxMin 3, quedanHoy 29 (los 400 no gastaron tope)`, corto(a));
+    revisa(bien(a, "es", 3, 99), `token sin parámetros: 200, auth_tokens/…, ${modelo}, modo servicios, idioma es, maxMin 3, quedanHoy 99 (los 400 no gastaron tope)`, corto(a));
     const vida = (x) => Date.parse(x.j?.expira) - t0;
     const ventana = (x) => Date.parse(x.j?.abrirAntes) - t0;
     const cerca = (v, esperado) => v > esperado - 10_000 && v <= esperado + 2_000;
     revisa(cerca(vida(a), 270_000) && cerca(ventana(a), 60_000), "max_min 3: expira a los 270 s (60 s + 3 min + 30 s) y la sesión debe abrirse antes de 1 min", `vida ${vida(a)} ms · ventana ${ventana(a)} ms`);
     revisa(a.cabeceras.get("cache-control") === "no-store", "el token sale con cache-control no-store", String(a.cabeceras.get("cache-control")));
-    revisa(bien(b, "en", 5, 28) && cerca(vida(b), 390_000), "?idioma=en&max_min=5: 200, en, maxMin 5, quedanHoy 28 y 390 s de vida", `${corto(b)} · vida ${vida(b)} ms`);
-    revisa(bien(c, "en", 2, 27) && cerca(vida(c), 210_000), 'URL ?max_min=2 con cuerpo {"idioma":"en","max_min":1}: manda la URL; el idioma sale del cuerpo; 210 s de vida', `${corto(c)} · vida ${vida(c)} ms`);
+    revisa(bien(b, "en", 5, 98) && cerca(vida(b), 390_000), "?idioma=en&max_min=5: 200, en, maxMin 5, quedanHoy 98 y 390 s de vida", `${corto(b)} · vida ${vida(b)} ms`);
+    revisa(bien(c, "en", 2, 97) && cerca(vida(c), 210_000), 'URL ?max_min=2 con cuerpo {"idioma":"en","max_min":1}: manda la URL; el idioma sale del cuerpo; 210 s de vida', `${corto(c)} · vida ${vida(c)} ms`);
     revisa(new Set([a, b, c].map((x) => x.j?.token)).size === 3, "los tres tokens son distintos");
     const ra = Number(d.cabeceras.get("retry-after"));
     revisa(d.status === 429 && d.j?.error === "tope_minuto" && d.j?.tope === 3 && ra >= 1 && ra <= 60, "el cuarto en el mismo minuto: 429 tope_minuto con retry-after de hasta 60 s", `${corto(d)} · retry-after ${ra}`);
@@ -511,7 +511,7 @@ try {
     revisa(faltan, "servicios/en, servicios/es/4 y el modo persona entero faltan: 500 setup_faltante", [r1, r2, r2b].map(corto).join(" · "));
     revisa(mock.stats.tokens.length === antes, "y no le pega a Google");
     const r3 = await pide({ secreto: SECRETO });
-    revisa(r3.status === 200 && r3.j?.quedanHoy === 29 && r3.j?.maxMin === 3, "la que sí está (es, 3) sale, con quedanHoy 29: los 500 no gastaron tope", corto(r3));
+    revisa(r3.status === 200 && r3.j?.quedanHoy === 99 && r3.j?.maxMin === 3, "la que sí está (es, 3) sale, con quedanHoy 99: los 500 no gastaron tope", corto(r3));
     await espera(300);
     revisa(
       eventos(s.texto).filter((x) => x.evt === "setup_faltante").map((x) => `${x.modo}/${x.idioma}/${x.maxMin}`).join() === "servicios/en/3,servicios/es/4,persona/es/3",
