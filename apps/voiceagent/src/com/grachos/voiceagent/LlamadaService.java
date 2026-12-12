@@ -1057,7 +1057,11 @@ public class LlamadaService extends Service {
             if (!activo) return false;
             String pais = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE).getString("ui_campana_pais", "57");
             String d = MensajeWa.destino(quien, pais);
-            if (d.isEmpty()) { Bitacora.log("Mensaje de WhatsApp: no hay un número legible a quien escribirle; no mando nada."); return false; }
+            if (d.isEmpty()) {
+                if (nombre != null && !nombre.trim().isEmpty() && MensajeWa.numeroDeTitulo(nombre).isEmpty()) return enviarPorNombreWa(nombre.trim(), tipo);
+                Bitacora.log("Mensaje de WhatsApp: no hay un número ni un nombre a quien escribirle; no mando nada.");
+                return false;
+            }
             if (!Ajustes.mensajeWaPermitido(this, d, System.currentTimeMillis())) {
                 Bitacora.log("Mensaje de WhatsApp: ya le escribí a ese número hace poco (o llegué al tope de " + MensajeWa.MAX_DIA + " al día); no mando otro.");
                 return false;
@@ -1067,7 +1071,7 @@ public class LlamadaService extends Service {
                     : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
             Bitacora.log("Mensaje de WhatsApp a " + d.substring(0, Math.min(4, d.length())) + "…: «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
             shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + paqueteWa());
-            UiWhatsapp.Nodo enviar = esperarWa(UiWhatsapp.ENVIAR, 0, Integer.MAX_VALUE, 12000);
+            UiWhatsapp.Nodo enviar = esperarWaLibre(UiWhatsapp.ENVIAR, 12000);
             if (enviar == null) {
                 try { Bitacora.log("Mensaje de WhatsApp: no encontré el botón «Enviar»; en pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
                 return false;
@@ -1083,6 +1087,78 @@ public class LlamadaService extends Service {
             Bitacora.log("Mensaje de WhatsApp: no pude enviarlo (" + e + ").");
         }
         return false;
+    }
+
+    /** Como esperarWa pero sin rendirse si la llamada se canceló (el mensaje se escribe justo después de que colgaron). */
+    private UiWhatsapp.Nodo esperarWaLibre(java.util.regex.Pattern p, long topeMs) throws Exception {
+        long fin = SystemClock.elapsedRealtime() + topeMs;
+        do {
+            UiWhatsapp.Nodo n = UiWhatsapp.buscar(pantallaWa(), p, 0, Integer.MAX_VALUE);
+            if (n != null) return n;
+            Thread.sleep(700);
+        } while (SystemClock.elapsedRealtime() < fin);
+        return null;
+    }
+
+    private UiWhatsapp.Nodo esperarNombreWa(String nombre, long topeMs) throws Exception {
+        long fin = SystemClock.elapsedRealtime() + topeMs;
+        do {
+            UiWhatsapp.Nodo n = UiWhatsapp.buscarNombre(pantallaWa(), nombre);
+            if (n != null) return n;
+            Thread.sleep(700);
+        } while (SystemClock.elapsedRealtime() < fin);
+        return null;
+    }
+
+    /**
+     * Sin número: abre el selector de chats de WhatsApp con el mensaje ya escrito (wa.me sin número), busca la fila con ESE nombre
+     * exacto (el mismo que WhatsApp mostró en la llamada), la toca y pulsa «Enviar». Si no la encuentra no manda nada.
+     */
+    private boolean enviarPorNombreWa(String nombre, int tipo) throws Exception {
+        String clave = "n" + MensajeWa.normalizarNombre(nombre).replaceAll("[^a-z0-9]", "");
+        if (!Ajustes.mensajeWaPermitido(this, clave, System.currentTimeMillis())) {
+            Bitacora.log("Mensaje de WhatsApp: ya le escribí a «" + nombre + "» hace poco (o llegué al tope de " + MensajeWa.MAX_DIA + " al día); no mando otro.");
+            return false;
+        }
+        String msg = tipo == MSG_ENTRANTE ? MensajeWa.armar(Ajustes.mensajeWaTextoEntrante(this), nombre, MensajeWa.DEFECTO_ENTRANTE)
+                : tipo == MSG_CORTE ? MensajeWa.armar(Ajustes.mensajeWaTextoCorte(this), nombre, MensajeWa.DEFECTO_CORTE)
+                : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
+        Bitacora.log("Mensaje de WhatsApp a «" + nombre + "» (sin número, por nombre): «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
+        shellLocal("input keyevent KEYCODE_WAKEUP");
+        shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.urlSinNumero(msg) + "' -p " + paqueteWa());
+        UiWhatsapp.Nodo fila = esperarNombreWa(nombre, 10000);
+        if (fila == null) { // no está a la vista: se busca con la lupa
+            UiWhatsapp.Nodo lupa = esperarWaLibre(UiWhatsapp.BUSCAR, 3000);
+            String t = MensajeWa.paraTeclear(nombre);
+            if (lupa != null && !t.isEmpty()) {
+                tocarWa(lupa);
+                Thread.sleep(700);
+                shellLocal("input text '" + t + "'");
+                Thread.sleep(1200);
+                fila = esperarNombreWa(nombre, 6000);
+            }
+        }
+        if (fila == null) {
+            try { Bitacora.log("Mensaje de WhatsApp: no encontré un chat llamado «" + nombre + "»; no mando nada. En pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
+            salirDelSelectorWa();
+            return false;
+        }
+        tocarWa(fila);
+        UiWhatsapp.Nodo enviar = esperarWaLibre(UiWhatsapp.ENVIAR, 10000);
+        if (enviar == null) {
+            try { Bitacora.log("Mensaje de WhatsApp: toqué el chat de «" + nombre + "» pero no salió «Enviar»; en pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
+            salirDelSelectorWa();
+            return false;
+        }
+        tocarWa(enviar);
+        Thread.sleep(1500);
+        Ajustes.anotarMensajeWa(this, clave, System.currentTimeMillis());
+        Bitacora.log("Mensaje de WhatsApp: enviado (por nombre).");
+        return true;
+    }
+
+    private void salirDelSelectorWa() {
+        try { shellLocal("input keyevent KEYCODE_BACK; input keyevent KEYCODE_BACK"); } catch (Exception ignorado) { /* nada más que hacer */ }
     }
 
     /** Termina el intento. Solo cuelga si Aria ya había contestado; si no, deja la llamada sonando para la persona. */

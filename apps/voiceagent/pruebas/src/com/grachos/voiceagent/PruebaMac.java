@@ -850,6 +850,14 @@ public class PruebaMac {
             comprueba(MensajeWa.buscarEnAgenda("Juan = 3001112222\nJuan Pérez = 3003334444", "Juan").equals("3001112222"), "agenda: gana el nombre igual");
             comprueba(MensajeWa.buscarEnAgenda("Juan Pérez = 3001112222\nJuan Gómez = 3003334444", "Juan").isEmpty(), "agenda: parecidos con dos números → no adivina");
             comprueba(MensajeWa.buscarEnAgenda("", "Ana").isEmpty() && MensajeWa.buscarEnAgenda("Ana = 123", "Ana").isEmpty(), "agenda: vacía o número corto → nada");
+            comprueba(MensajeWa.urlSinNumero("Hola, soy Aria").equals("https://wa.me/?text=Hola%2C%20soy%20Aria"), "url sin número: wa.me/?text=");
+            comprueba(MensajeWa.paraTeclear("Graziany Gómez").equals("graziany%sgomez"), "teclear: sin tildes y con %s");
+            String xml = "<node text=\"Enviar a…\" bounds=\"[0,100][500,200]\"/><node text=\"Graziany Gómez\" bounds=\"[0,400][500,500]\"/>"
+                    + "<node text=\"Graziany Gómez\" bounds=\"[0,900][500,1000]\"/><node text=\"Graziany Ruiz\" bounds=\"[0,600][500,700]\"/>";
+            UiWhatsapp.Nodo fila = UiWhatsapp.buscarNombre(UiWhatsapp.parsear(xml), "graziany gomez");
+            comprueba(fila != null && fila.arr == 400, "selector: toma la fila con el nombre exacto, la de más arriba");
+            comprueba(UiWhatsapp.buscarNombre(UiWhatsapp.parsear(xml), "Graziany") == null, "selector: un nombre parcial NO se toca");
+            comprueba(UiWhatsapp.BUSCAR.matcher("Buscar").matches() && UiWhatsapp.BUSCAR.matcher("Search…").matches(), "selector: lupa «Buscar»");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"

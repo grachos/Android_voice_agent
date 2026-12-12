@@ -97,6 +97,14 @@ final class MensajeWa {
         return d.length() >= 8 && d.length() <= 15 ? d : "";
     }
 
+    /** Enlace SIN número: WhatsApp abre su selector de chats con el texto ya escrito (se elige el chat a mano o, aquí, por nombre). */
+    static String urlSinNumero(String mensaje) { return url("", mensaje).replace("https://wa.me//", "https://wa.me/"); }
+
+    /** Para teclear en el buscador de WhatsApp con `input text` (solo ASCII): sin tildes ni símbolos, espacios como %s. */
+    static String paraTeclear(String nombre) {
+        return normalizarNombre(nombre).replaceAll("[^a-z0-9 ]", "").trim().replace(" ", "%s");
+    }
+
     /** Enlace que abre el chat con el texto ya escrito (WhatsApp lo deja listo para «Enviar»). */
     static String url(String digitos, String mensaje) {
         String codificado;

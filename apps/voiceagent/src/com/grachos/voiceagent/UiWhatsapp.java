@@ -39,6 +39,8 @@ public final class UiWhatsapp {
     public static final Pattern CRONOMETRO = Pattern.compile("^\\d{1,2}:\\d{2}(:\\d{2})?$");
     /** Botón de enviar del chat (con el texto ya escrito por el enlace wa.me). */
     public static final Pattern ENVIAR = Pattern.compile("(?i)^(enviar|send)$");
+    /** Lupa de búsqueda del selector de chats. */
+    public static final Pattern BUSCAR = Pattern.compile("(?i)^(buscar|search)(\\.\\.\\.|…)?$");
     public static final Pattern COLGAR = Pattern.compile("(?i)^(finalizar llamada|terminar llamada|colgar|cancelar|cancelar llamada|end call|hang up|cancel)$");
 
     private static final Pattern NODO = Pattern.compile("<node\\s([^>]*?)/?>");
@@ -84,6 +86,20 @@ public final class UiWhatsapp {
         if (video == null) return null;
         if (buscar(nodos, ENLACE_LLAMADA) != null) return null; // es el menú ya abierto, no la barra
         return buscar(nodos, OPCION_VOZ, 0, 400);
+    }
+
+    /**
+     * La fila del selector de chats cuyo nombre es EXACTAMENTE el buscado (sin tildes ni mayúsculas); la de más arriba si sale en
+     * dos secciones (recientes y contactos). null si no hay ninguna: nunca se toca uno «parecido».
+     */
+    public static Nodo buscarNombre(List<Nodo> nodos, String nombre) {
+        Nodo mejor = null;
+        for (Nodo n : nodos) {
+            if (n.arr < 250) continue; // la barra de arriba (título «Enviar a…», buscador)
+            if (MensajeWa.coincideNombre(nombre, n.etiqueta()) != 2) continue;
+            if (mejor == null || n.arr < mejor.arr) mejor = n;
+        }
+        return mejor;
     }
 
     /** Primer nodo cuya descripción o texto coincide por completo con el patrón y que está dentro de [yMin, yMax] (alto de pantalla). */
