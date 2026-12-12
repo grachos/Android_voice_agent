@@ -847,8 +847,8 @@ public class MainActivity extends Activity {
                 parseIntUi(maxDiaEntrantes, Entrantes.MAX_DIA_DEFECTO, 1, Entrantes.MAX_DIA_TOPE));
         boolean wa = chkEntWa.isChecked();
         Ajustes.guardarEntrantesWhatsapp(this, wa);
-        if (activo && wa) NotificacionesWa.permitir(this);
         ordenServicio(activo ? "guardia" : "guardia_off");
+        if (activo && wa && !NotificacionesWa.permitir(this)) ordenServicio("acceso_notificaciones");
         pintarEntrantes();
     }
 

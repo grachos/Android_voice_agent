@@ -443,6 +443,18 @@ public class LlamadaService extends Service {
                 if (enCurso || marcandoWa) { Bitacora.log("Hay una llamada en curso; cuelga antes de empezar una campaña."); break; }
                 iniciarCampana(intent);
                 break;
+            case "acceso_notificaciones":
+                // El sistema no siempre acepta que la app se dé a sí misma el acceso a notificaciones: se pide por el ADB local.
+                try {
+                    String r = shellLocal(NotificacionesWa.ordenAdb(this)).trim();
+                    Thread.sleep(800);
+                    Bitacora.log("Acceso a notificaciones por ADB: " + (NotificacionesWa.permitido(this) ? "concedido." : "el sistema aún no lo acepta" + (r.isEmpty() ? "." : " (" + r + ").")));
+                } catch (java.net.ConnectException e) {
+                    Bitacora.log("Acceso a notificaciones: " + AdbLocal.AYUDA_TCPIP + ". O actívalo a mano en Ajustes › Notificaciones › Acceso a notificaciones.");
+                } catch (Exception e) {
+                    Bitacora.log("Acceso a notificaciones: error (" + e + ").");
+                }
+                break;
             case "depuracion":
                 // Prueba/manual: enciende la Depuración inalámbrica (necesita WRITE_SECURE_SETTINGS).
                 Bitacora.log("Depuración inalámbrica: " + (Depuracion.encender(this) ? "encendida." : "no se pudo encender."));

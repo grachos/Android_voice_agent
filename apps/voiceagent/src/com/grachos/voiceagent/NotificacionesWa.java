@@ -5,6 +5,7 @@ package com.grachos.voiceagent;
 
 import android.app.ActivityOptions;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
@@ -112,9 +113,15 @@ public class NotificacionesWa extends NotificationListenerService {
 
     static ComponentName componente(Context ctx) { return new ComponentName(ctx, NotificacionesWa.class); }
 
+    /** Pregunta al sistema (no al texto del ajuste, que Samsung y otros reescriben): ¿tiene la app el acceso a notificaciones? */
     static boolean permitido(Context ctx) {
-        String lista = Settings.Secure.getString(ctx.getContentResolver(), CLAVE);
-        return lista != null && lista.contains(componente(ctx).flattenToString());
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        return nm != null && nm.isNotificationListenerAccessGranted(componente(ctx));
+    }
+
+    /** Orden de ADB que concede el acceso sin pasar por Ajustes (el sistema sí la acepta; escribir el ajuste a mano a veces no). */
+    static String ordenAdb(Context ctx) {
+        return "cmd notification allow_listener " + componente(ctx).flattenToString();
     }
 
     /** @return true si ya estaba o se concedió ahora. */
@@ -123,8 +130,9 @@ public class NotificacionesWa extends NotificationListenerService {
             if (permitido(ctx)) return true;
             String lista = Settings.Secure.getString(ctx.getContentResolver(), CLAVE);
             String nuevo = (lista == null || lista.isEmpty() ? "" : lista + ":") + componente(ctx).flattenToString();
-            boolean ok = Settings.Secure.putString(ctx.getContentResolver(), CLAVE, nuevo);
-            Bitacora.log("Acceso a notificaciones: " + (ok ? "concedido a la app." : "no pude concederlo."));
+            Settings.Secure.putString(ctx.getContentResolver(), CLAVE, nuevo);
+            boolean ok = permitido(ctx);
+            Bitacora.log("Acceso a notificaciones: " + (ok ? "concedido a la app." : "escribí el permiso pero el sistema aún no lo acepta; lo pido por ADB."));
             return ok;
         } catch (SecurityException e) {
             Bitacora.log("Acceso a notificaciones: falta el permiso especial (corre configurar_app) o dalo en Ajustes › Notificaciones › Acceso.");
