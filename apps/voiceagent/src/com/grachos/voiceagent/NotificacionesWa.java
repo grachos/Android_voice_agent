@@ -30,6 +30,70 @@ public class NotificacionesWa extends NotificationListenerService {
     private static volatile boolean conectado;
     private static volatile PendingIntent colgarLlamada; // botón «Colgar» de la notificación de la llamada en curso (si WhatsApp lo trae)
     private static volatile String claveEnCurso = "";
+    /** Un aviso de WhatsApp con respuesta rápida (llamada perdida «Enviar mensaje», o un mensaje «Responder»): sirve para escribir sin abrir WhatsApp. */
+    private static final class Rapida {
+        final String clave, paquete, titulo;
+        final PendingIntent pi;
+        final android.app.RemoteInput entrada;
+        final long t = System.currentTimeMillis();
+        Rapida(String clave, String paquete, String titulo, PendingIntent pi, android.app.RemoteInput entrada) {
+            this.clave = clave; this.paquete = paquete; this.titulo = titulo; this.pi = pi; this.entrada = entrada;
+        }
+    }
+    private static final java.util.List<Rapida> rapidas = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final long CADUCA_RAPIDA_MS = 30L * 60 * 1000;
+
+    private static void guardarRapida(StatusBarNotification sbn, Notification n, String paquete) {
+        if (n.actions == null || n.extras == null) return;
+        String titulo = Entrantes.llamanteDeTitulo(n.extras.getCharSequence(Notification.EXTRA_TITLE));
+        if (titulo.isEmpty()) return;
+        for (Notification.Action a : n.actions) {
+            if (a == null || a.actionIntent == null || a.getRemoteInputs() == null) continue;
+            for (android.app.RemoteInput ri : a.getRemoteInputs()) {
+                if (ri == null || !ri.getAllowFreeFormInput()) continue;
+                long ahora = System.currentTimeMillis();
+                for (Rapida r : rapidas) if (ahora - r.t > CADUCA_RAPIDA_MS || (r.paquete.equals(paquete) && r.titulo.equals(titulo))) rapidas.remove(r);
+                rapidas.add(new Rapida(sbn.getKey(), paquete, titulo, a.actionIntent, ri));
+                return;
+            }
+        }
+    }
+
+    private static Rapida buscarRapida(String paquete, String nombre, long desdeMs) {
+        for (Rapida r : rapidas)
+            if (r.paquete.equals(paquete) && r.t >= desdeMs && MensajeWa.coincideNombre(nombre, r.titulo) == 2) return r;
+        return null;
+    }
+
+    /** ¿Hay un aviso (posterior a desdeMs) de ese contacto con respuesta rápida? */
+    static boolean hayRapida(String paquete, String nombre, long desdeMs) { return buscarRapida(paquete, nombre, desdeMs) != null; }
+
+    /**
+     * Escribe `texto` en el chat de ese contacto por la respuesta rápida de su aviso: WhatsApp lo envía solo, sin abrir pantallas,
+     * así que sirve con el celular bloqueado. false si no hay aviso o ya no sirve.
+     */
+    static boolean responderRapido(Context ctx, String paquete, String nombre, String texto, long desdeMs) {
+        Rapida r = buscarRapida(paquete, nombre, desdeMs);
+        if (r == null) return false;
+        try {
+            android.content.Intent i = new android.content.Intent();
+            Bundle b = new Bundle();
+            b.putCharSequence(r.entrada.getResultKey(), texto);
+            android.app.RemoteInput.addResultsToIntent(new android.app.RemoteInput[]{r.entrada}, i, b);
+            android.app.RemoteInput.setResultsSource(i, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT);
+            r.pi.send(ctx, 0, i);
+            rapidas.remove(r);
+            return true;
+        } catch (PendingIntent.CanceledException ex) {
+            Bitacora.log("WhatsApp: la respuesta rápida de ese aviso ya no sirve.");
+            rapidas.remove(r);
+            return false;
+        } catch (RuntimeException ex) {
+            Bitacora.log("WhatsApp: no pude usar la respuesta rápida (" + ex.getClass().getSimpleName() + ").");
+            return false;
+        }
+    }
+
     private static volatile long tUltimaLlamadaMs; // última vez que se vio o se quitó un aviso de llamada (para el diagnóstico de avisos posteriores)
     private static volatile long tPuestaEnCurso, tQuitadaEnCurso; // cuándo se puso / quitó la notificación de la llamada en curso
 
@@ -79,6 +143,7 @@ public class NotificacionesWa extends NotificationListenerService {
                     if (colgar == null && Entrantes.esAccionColgar(a.title)) colgar = a.actionIntent;
                 }
             }
+            guardarRapida(sbn, n, paquete);
             boolean categoriaLlamada = Notification.CATEGORY_CALL.equals(n.category);
             // Solo las notificaciones de CATEGORÍA llamada: un mensaje también trae un botón «Responder» (contestar el mensaje) y
             // antes se confundía con una llamada (se vio con «Marcar como leído» / «Silenciar» a su lado).
@@ -134,6 +199,7 @@ public class NotificacionesWa extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         try {
+            if (sbn != null) for (Rapida r : rapidas) if (r.clave.equals(sbn.getKey())) rapidas.remove(r);
             if (sbn != null && (sbn.getKey().equals(claveLlamada) || sbn.getKey().equals(claveEnCurso))) tUltimaLlamadaMs = System.currentTimeMillis();
             if (sbn != null && sbn.getKey().equals(claveEnCurso)) {
                 claveEnCurso = ""; colgarLlamada = null; tQuitadaEnCurso = System.currentTimeMillis();

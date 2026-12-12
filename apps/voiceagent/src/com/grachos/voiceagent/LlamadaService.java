@@ -1061,6 +1061,7 @@ public class LlamadaService extends Service {
             boolean activo = tipo == MSG_ENTRANTE ? Ajustes.mensajeWaEntrante(this) : tipo == MSG_CORTE ? Ajustes.mensajeWaCorte(this) : Ajustes.mensajeWaSaliente(this);
             if (!activo) return false;
             String pais = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE).getString("ui_campana_pais", "57");
+            if (direccionEntrante && tipo != MSG_SALIENTE && intentarRespuestaRapidaWa(nombre == null || nombre.trim().isEmpty() ? numero : nombre.trim(), tipo)) return true;
             String d = MensajeWa.destino(quien, pais);
             if (d.isEmpty()) {
                 if (nombre != null && !nombre.trim().isEmpty() && MensajeWa.numeroDeTitulo(nombre).isEmpty()) return enviarPorNombreWa(nombre.trim(), tipo);
@@ -1112,6 +1113,31 @@ public class LlamadaService extends Service {
 
     private volatile String ultimoXmlWa = "";
     private volatile boolean bloqueadaWa; // la última espera de pantalla vio la pantalla de bloqueo (PIN) en vez de WhatsApp
+
+    /**
+     * Si WhatsApp dejó un aviso de ese contacto con respuesta rápida (la «llamada perdida» trae «Enviar mensaje»), se escribe por ahí:
+     * sin abrir WhatsApp, así que sirve con el celular bloqueado. En «colgaron antes de contestar» el aviso tarda un par de segundos.
+     */
+    private boolean intentarRespuestaRapidaWa(String contacto, int tipo) throws InterruptedException {
+        if (contacto == null || contacto.isEmpty()) return false;
+        long desde = tEntranteMs;
+        long fin = SystemClock.elapsedRealtime() + (tipo == MSG_ENTRANTE ? 6000 : 0);
+        boolean hay = NotificacionesWa.hayRapida(paqueteWa(), contacto, desde);
+        while (!hay && SystemClock.elapsedRealtime() < fin) { Thread.sleep(500); hay = NotificacionesWa.hayRapida(paqueteWa(), contacto, desde); }
+        if (!hay) { Bitacora.log("Mensaje de WhatsApp: no hay un aviso de «" + contacto + "» con respuesta rápida; pruebo abriendo WhatsApp."); return false; }
+        String clave = "n" + MensajeWa.normalizarNombre(contacto).replaceAll("[^a-z0-9]", "");
+        if (!Ajustes.mensajeWaPermitido(this, clave, System.currentTimeMillis(), true)) {
+            Bitacora.log("Mensaje de WhatsApp: ya le escribí a «" + contacto + "» hace poco (o llegué al tope del día); no mando otro.");
+            return false;
+        }
+        String msg = tipo == MSG_ENTRANTE ? MensajeWa.armar(Ajustes.mensajeWaTextoEntrante(this), waNombre, MensajeWa.DEFECTO_ENTRANTE)
+                : MensajeWa.armar(Ajustes.mensajeWaTextoCorte(this), waNombre, MensajeWa.DEFECTO_CORTE);
+        if (!NotificacionesWa.responderRapido(this, paqueteWa(), contacto, msg, desde)) return false;
+        Ajustes.anotarMensajeWa(this, clave, System.currentTimeMillis(), true);
+        Bitacora.log("Mensaje de WhatsApp: enviado por la respuesta rápida del aviso (sin abrir WhatsApp; sirve con el celular bloqueado): «"
+                + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
+        return true;
+    }
 
     private static final class MensajeEnEspera {
         final String quien, nombre, paquete; final int tipo; final boolean entrante; final long t = System.currentTimeMillis();
