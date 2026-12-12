@@ -4,7 +4,11 @@
 package com.grachos.voiceagent;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -111,6 +115,51 @@ public final class UiWhatsapp {
     /** Estado de la llamada del WhatsApp normal (com.whatsapp). */
     public static String estadoTelecom(String salida) {
         return estadoTelecom(salida, "com.whatsapp");
+    }
+
+    static boolean terminal(String e) { return "DISCONNECTED".equals(e) || "DISCONNECTING".equals(e) || "ABORTED".equals(e); }
+
+    /** Todas las llamadas del paquete en `dumpsys telecom` (id → estado), también las terminadas. */
+    public static Map<String, String> llamadas(String salida, String paquete) {
+        Map<String, String> r = new LinkedHashMap<>();
+        if (salida == null || paquete == null) return r;
+        Matcher m = Pattern.compile("id=([^,\\s]+),\\s*state=(\\w+),\\s*tpac=ComponentInfo\\{" + Pattern.quote(paquete) + "/").matcher(salida);
+        while (m.find()) r.put(m.group(1), m.group(2));
+        return r;
+    }
+
+    /**
+     * Ids de llamadas que NO hay que confundir con la de ahora: WhatsApp Business deja «llamadas fantasma» (se quedan en CONNECTING
+     * para siempre) y con ellas Telecom nunca dice que la llamada terminó. En una entrante, la que suena (RINGING) es la de ahora.
+     */
+    public static Set<String> idsPrevios(String salida, String paquete, boolean dejarLasQueSuenan) {
+        Set<String> r = new LinkedHashSet<>();
+        for (Map.Entry<String, String> e : llamadas(salida, paquete).entrySet())
+            if (!(dejarLasQueSuenan && "RINGING".equals(e.getValue()))) r.add(e.getKey());
+        return r;
+    }
+
+    /**
+     * La llamada que sigo: si ya tengo su id, solo esa (terminada o desaparecida = null); si no, la viva más nueva que no esté en
+     * `previos` (ACTIVE primero). Devuelve {id, estado}, o null si no hay ninguna. Si la salida no trae ids (otro formato), cae al
+     * método viejo con id vacío.
+     */
+    public static String[] seguir(String salida, String paquete, Set<String> previos, String idActual) {
+        Map<String, String> todas = llamadas(salida, paquete);
+        if (todas.isEmpty()) {
+            String e = estadoTelecom(salida, paquete);
+            return e == null || (idActual != null && !idActual.isEmpty()) ? null : new String[]{"", e};
+        }
+        if (idActual != null && !idActual.isEmpty()) {
+            String e = todas.get(idActual);
+            return e == null || terminal(e) ? null : new String[]{idActual, e};
+        }
+        String[] mejor = null;
+        for (Map.Entry<String, String> e : todas.entrySet()) {
+            if (terminal(e.getValue()) || (previos != null && previos.contains(e.getKey()))) continue;
+            if (mejor == null || "ACTIVE".equals(e.getValue())) mejor = new String[]{e.getKey(), e.getValue()};
+        }
+        return mejor;
     }
 
     /**

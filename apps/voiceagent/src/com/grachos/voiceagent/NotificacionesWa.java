@@ -9,7 +9,10 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.os.Bundle;
+import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -27,6 +30,16 @@ public class NotificacionesWa extends NotificationListenerService {
     private static volatile boolean conectado;
     private static volatile PendingIntent colgarLlamada; // botón «Colgar» de la notificación de la llamada en curso (si WhatsApp lo trae)
     private static volatile String claveEnCurso = "";
+    private static volatile long tPuestaEnCurso, tQuitadaEnCurso; // cuándo se puso / quitó la notificación de la llamada en curso
+
+    /** Antes de contestar o marcar: olvida lo de la llamada anterior. */
+    static void reiniciarEnCurso() { tPuestaEnCurso = 0; tQuitadaEnCurso = 0; }
+
+    /** ¿Se quitó la notificación de la llamada en curso (y no volvió a ponerse en 2,5 s)? Señal de que colgaron. */
+    static boolean enCursoQuitada() {
+        long q = tQuitadaEnCurso;
+        return tPuestaEnCurso > 0 && q > tPuestaEnCurso && System.currentTimeMillis() - q >= 2500;
+    }
 
     static boolean conectado() { return conectado; }
 
@@ -75,7 +88,7 @@ public class NotificacionesWa extends NotificationListenerService {
                 return;
             }
             if (contestar == null) { // la notificación de la llamada en curso (solo «Colgar»): se guarda para poder colgar sin cerrar WhatsApp
-                if (colgar != null) { colgarLlamada = colgar; claveEnCurso = sbn.getKey(); }
+                if (colgar != null) { colgarLlamada = colgar; claveEnCurso = sbn.getKey(); tPuestaEnCurso = System.currentTimeMillis(); }
                 return;
             }
             if (!Ajustes.entrantesWhatsapp(this) || !Ajustes.entrantesActivo(this)) return; // contestar solo si la persona lo activó
@@ -88,8 +101,9 @@ public class NotificacionesWa extends NotificationListenerService {
             if (repetida) { Bitacora.log("WhatsApp: la notificación de la llamada se actualizó (misma llamada); sigo con ella."); return; }
             claveLlamada = sbn.getKey();
             tClaveMs = ahora;
-            if (!LlamadaService.quiereEntranteWa(this, titulo)) return;
-            LlamadaService.alEntranteWa(this, titulo, paquete);
+            String telefono = telefonoDe(this, e, titulo);
+            if (!LlamadaService.quiereEntranteWa(this, titulo, telefono)) return;
+            LlamadaService.alEntranteWa(this, titulo, telefono, paquete);
         } catch (RuntimeException ex) {
             Bitacora.log("Notificación de WhatsApp: no pude leerla (" + ex.getClass().getSimpleName() + ").");
         }
@@ -98,13 +112,52 @@ public class NotificacionesWa extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         try {
-            if (sbn != null && sbn.getKey().equals(claveEnCurso)) { claveEnCurso = ""; colgarLlamada = null; }
+            if (sbn != null && sbn.getKey().equals(claveEnCurso)) {
+                claveEnCurso = ""; colgarLlamada = null; tQuitadaEnCurso = System.currentTimeMillis();
+                Bitacora.log("WhatsApp: se quitó la notificación de la llamada en curso.");
+            }
             if (sbn != null && sbn.getKey().equals(claveLlamada)) {
                 claveLlamada = "";
                 responder = null;
                 LlamadaService.alQuitarseEntranteWa();
             }
         } catch (RuntimeException ignorado) { /* nada que hacer */ }
+    }
+
+    /**
+     * Número de quien llama: el título si ya es un número; si es un nombre, el teléfono que trae la notificación (personas «tel:») o,
+     * con el permiso de Contactos (se da con configurar_app), el único número que tenga ese contacto. «» si no se puede saber.
+     */
+    private static String telefonoDe(Context ctx, Bundle e, String titulo) {
+        String d = MensajeWa.numeroDeTitulo(titulo);
+        if (!d.isEmpty()) return d;
+        try {
+            java.util.ArrayList<android.app.Person> ps = e == null ? null : e.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST, android.app.Person.class);
+            if (ps != null) for (android.app.Person p : ps) {
+                String u = p == null ? null : p.getUri();
+                if (u != null && u.startsWith("tel:")) { String x = MensajeWa.numeroDeTitulo(u.substring(4).replace("%20", " ")); if (!x.isEmpty()) return x; }
+            }
+        } catch (RuntimeException ignorado) { /* sin personas: se sigue por Contactos */ }
+        if (titulo == null || titulo.isEmpty()) return "";
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            Bitacora.log("WhatsApp: no sé el número de «" + titulo + "» (falta el permiso de Contactos: corre configurar_app); no podré escribirle.");
+            return "";
+        }
+        java.util.Map<String, String> unicos = new java.util.LinkedHashMap<>();
+        try (Cursor c = ctx.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER}, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + "=?",
+                new String[]{titulo}, null)) {
+            while (c != null && c.moveToNext()) {
+                String n = c.getString(0) == null ? "" : c.getString(0).replaceAll("[^0-9]", "");
+                if (n.length() >= 8) unicos.put(n.length() > 10 ? n.substring(n.length() - 10) : n, n);
+            }
+        } catch (RuntimeException ex) {
+            Bitacora.log("WhatsApp: no pude leer Contactos (" + ex.getClass().getSimpleName() + ").");
+            return "";
+        }
+        if (unicos.size() == 1) return unicos.values().iterator().next();
+        Bitacora.log("WhatsApp: «" + titulo + "» " + (unicos.isEmpty() ? "no está en Contactos" : "tiene varios números en Contactos") + "; no podré escribirle.");
+        return "";
     }
 
     /** Toca el botón «Contestar» de la notificación de la llamada que suena. @return false si no hay botón o no se pudo enviar. */

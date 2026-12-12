@@ -818,6 +818,31 @@ public class PruebaMac {
                 "whatsapp: sonando no hay cronómetro (nadie contestó) y sí botón de colgar");
         String activa = "<hierarchy><node text=\"00:07\" content-desc=\"\" bounds=\"[300,200][420,260]\"/></hierarchy>";
         comprueba(UiWhatsapp.buscar(UiWhatsapp.parsear(activa), UiWhatsapp.CRONOMETRO) != null, "whatsapp: el cronómetro 00:07 indica que contestaron");
+        {   // WhatsApp Business: llamadas fantasma en Telecom (caso real del A07: una quedó en CONNECTING para siempre)
+            String w4 = "    [Call id=zomb1, state=CONNECTING, tpac=ComponentInfo{com.whatsapp.w4b/com.whatsapp.w4b}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n";
+            String b_sonando = w4 + "    [Call id=nueva2, state=RINGING, tpac=ComponentInfo{com.whatsapp.w4b/com.whatsapp.w4b}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n";
+            java.util.Set<String> previos = UiWhatsapp.idsPrevios(b_sonando, "com.whatsapp.w4b", true);
+            comprueba(previos.size() == 1 && previos.contains("zomb1"), "telecom: en una entrante, la fantasma es «previa» y la que suena es la de ahora");
+            String[] r1 = UiWhatsapp.seguir(b_sonando, "com.whatsapp.w4b", previos, "");
+            comprueba(r1 != null && r1[0].equals("nueva2") && r1[1].equals("RINGING"), "telecom: sigo la que suena, no la fantasma");
+            String b_activa = w4 + "    [Call id=nueva2, state=ACTIVE, tpac=ComponentInfo{com.whatsapp.w4b/com.whatsapp.w4b}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n";
+            String[] r2 = UiWhatsapp.seguir(b_activa, "com.whatsapp.w4b", previos, "nueva2");
+            comprueba(r2 != null && r2[1].equals("ACTIVE"), "telecom: con el id fijo, ACTIVE se ve ACTIVE");
+            String colgada = w4 + "    [Call id=nueva2, state=DISCONNECTED, tpac=ComponentInfo{com.whatsapp.w4b/com.whatsapp.w4b}, ***, UserHandle{0}, cmgr=null,\n";
+            comprueba(UiWhatsapp.seguir(colgada, "com.whatsapp.w4b", previos, "nueva2") == null, "telecom: colgada mi llamada, la fantasma en CONNECTING no cuenta como viva");
+            comprueba(UiWhatsapp.seguir(w4, "com.whatsapp.w4b", previos, "nueva2") == null, "telecom: si mi llamada desapareció, es null aunque quede la fantasma");
+            comprueba(UiWhatsapp.estadoTelecom(colgada, "com.whatsapp.w4b") != null, "telecom: (el método viejo sí se engañaba con la fantasma)");
+            comprueba(UiWhatsapp.seguir(w4, "com.whatsapp", previos, "") == null, "telecom: el WhatsApp normal no ve las de Business");
+            String marca = "    [Call id=d1, state=DIALING, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\n";
+            java.util.Set<String> vacio = UiWhatsapp.idsPrevios("", "com.whatsapp", false);
+            String[] r3 = UiWhatsapp.seguir(marca, "com.whatsapp", vacio, "");
+            comprueba(r3 != null && r3[0].equals("d1") && r3[1].equals("DIALING"), "telecom: al marcar, la llamada nueva (DIALING) es la mía");
+            comprueba(UiWhatsapp.seguir("    [Call state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}\n", "com.whatsapp", vacio, "")[1].equals("ACTIVE"),
+                    "telecom: sin ids en la salida cae al método viejo");
+            comprueba(MensajeWa.numeroDeTitulo("+57 300 123 4567").equals("573001234567"), "título con número → dígitos");
+            comprueba(MensajeWa.numeroDeTitulo("Graziany Gómez").isEmpty() && MensajeWa.numeroDeTitulo("Juan 2").isEmpty(), "título con nombre → sin número");
+            comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
+        }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
                 + "    [Call id=aaaa, state=DISCONNECTED, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\n";
         comprueba("ACTIVE".equals(UiWhatsapp.estadoTelecom(tel)), "whatsapp: Telecom dice ACTIVE cuando la llamada está en curso (salida real del A07)");

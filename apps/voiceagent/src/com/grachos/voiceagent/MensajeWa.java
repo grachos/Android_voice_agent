@@ -41,6 +41,15 @@ final class MensajeWa {
         return t.length() > MAX ? t.substring(0, MAX).trim() : t;
     }
 
+    /** Si el título de la notificación ES un número («+57 300 123 4567»), sus dígitos; si es un nombre, «». */
+    static String numeroDeTitulo(String titulo) {
+        if (titulo == null) return "";
+        String t = titulo.trim();
+        if (t.isEmpty() || !t.matches("[+0-9\\s\\-().]+")) return "";
+        String d = t.replaceAll("[^0-9]", "");
+        return d.length() >= 8 && d.length() <= 15 ? d : "";
+    }
+
     /** Número de WhatsApp (con país, solo dígitos) a partir de lo que llegó; «» si no es un número usable. */
     static String destino(String quien, String pais) {
         String d = quien == null ? "" : quien.replaceAll("[^0-9]", "");
