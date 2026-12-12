@@ -166,10 +166,12 @@ export default {
     const tareaLimpia = limpiarTarea(cuerpoApp.tarea) as { ok: boolean; texto?: string; error?: string };
     if (!tareaLimpia.ok) return json(400, { ok: false, error: tareaLimpia.error });
     // Sin tarea propia en la llamada, rige el prompt que el dueño marcó como activo (si hay; si KV falla, sigue sin él).
+    let origenTarea = tareaLimpia.texto ? "llamada" : "ninguna";
     if (!tareaLimpia.texto) {
       const activa: string = await textoActivo(env.TOPES);
       if (activa) {
         tareaLimpia.texto = activa;
+        origenTarea = "activa";
         registra("tarea_activa", { caracteres: activa.length });
       }
     }
@@ -266,6 +268,8 @@ export default {
       expira: cuerpo.expireTime,
       abrirAntes: cuerpo.newSessionExpireTime,
       quedanHoy: Math.max(0, topeDia - nDia - 1),
+      tarea_origen: origenTarea, // «llamada» (la mandó la app), «activa» (el prompt ★) o «ninguna»: para la bitácora de la app
+      tarea_caracteres: (tareaLimpia.texto ?? "").length,
     });
   },
 } satisfies ExportedHandler<Env>;

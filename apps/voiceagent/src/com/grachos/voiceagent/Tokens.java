@@ -141,6 +141,16 @@ final class Tokens {
         }
     }
 
+    /** Qué prompt (tarea) recibió Aria según el Worker; con un Worker viejo no lo dice y hay que volver a desplegarlo. */
+    static String descripcionTarea(String origen, int caracteres) {
+        switch (origen) {
+            case "activa": return "★ activo del Worker (" + caracteres + " caracteres)";
+            case "llamada": return "el de esta orden (" + caracteres + " caracteres)";
+            case "ninguna": return "ninguno (solo las reglas de Aria; no hay ★ activo en el Worker)";
+            default: return "el Worker no lo dijo (despliega el Worker nuevo)";
+        }
+    }
+
     private static String lengua(String idioma) {
         return "en".equals(idioma) ? "en" : "es";
     }
@@ -203,7 +213,8 @@ final class Tokens {
                             + (vence > 0 ? String.format(java.util.Locale.US, " (vida %d s)", Math.round((vence - ahora) / 1000.0)) : "")
                             + " · modo " + modoPedido + (modoDicho.isEmpty() ? " (el Worker no lo confirmó)"
                                     : (modoDicho.equals(modoPedido) ? "" : " (OJO: el Worker dijo " + modoDicho + ")"))
-                            + " · quedan hoy " + j.optInt("quedanHoy", -1) + ".");
+                            + " · quedan hoy " + j.optInt("quedanHoy", -1)
+                            + " · prompt: " + descripcionTarea(j.optString("tarea_origen", ""), j.optInt("tarea_caracteres", 0)) + ".");
                     return new Resultado(token, modelo, "", http, -1, minutosToken, vence);
                 }
                 Bitacora.log("Token: el Worker respondió 200 sin un token válido; no reintento.");
