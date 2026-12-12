@@ -88,7 +88,12 @@ final class Tokens {
 
     /** Con la tarea de ESTA llamada (hasta 1500 caracteres; el Worker la amarra al final del prompt, sin pasar sobre las reglas fijas). */
     static Resultado pedirAlWorker(String urlWorker, String secretoDispositivo, String idioma, int maxMin, String modo, String tarea) {
-        Resultado r = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea);
+        return pedirAlWorker(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea, false);
+    }
+
+    /** `entrante`: Aria está contestando; sin tarea propia, el Worker usa el favorito de entrantes (o, si no hay, el de salientes). */
+    static Resultado pedirAlWorker(String urlWorker, String secretoDispositivo, String idioma, int maxMin, String modo, String tarea, boolean entrante) {
+        Resultado r = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea, entrante);
         if (r.ok() || r.reintentarEnSeg < 0) return r;
         Bitacora.log("Token: reintento único en " + r.reintentarEnSeg + " s.");
         try {
@@ -97,7 +102,7 @@ final class Tokens {
             Thread.currentThread().interrupt();
             return new Resultado("", "", r.error, r.http, -1);
         }
-        Resultado r2 = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea);
+        Resultado r2 = pedirUnaVez(urlWorker, secretoDispositivo, idioma, maxMin, modo, tarea, entrante);
         if (r2.ok()) return r2;
         Bitacora.log("Token: el reintento también falló (" + r2.error + "); no hay otro.");
         return new Resultado("", "", r2.error, r2.http, -1);
@@ -131,10 +136,15 @@ final class Tokens {
     }
 
     static String cuerpoDelPedido(String idioma, int maxMin, String modo, String tarea) {
+        return cuerpoDelPedido(idioma, maxMin, modo, tarea, false);
+    }
+
+    static String cuerpoDelPedido(String idioma, int maxMin, String modo, String tarea, boolean entrante) {
         try {
             JSONObject j = new JSONObject().put("idioma", lengua(idioma)).put("max_min", Ajustes.limitar(maxMin))
                     .put("modo", Ajustes.modoOPorDefecto(modo));
             if (tarea != null && !tarea.trim().isEmpty()) j.put("tarea", tarea); // solo en el cuerpo: es larga y no va en la URL
+            if (entrante) j.put("direccion", "entrante");
             return j.toString();
         } catch (Exception e) {
             return "{\"idioma\":\"es\"}"; // claves fijas: no pasa
@@ -144,7 +154,8 @@ final class Tokens {
     /** Qué prompt (tarea) recibió Aria según el Worker; con un Worker viejo no lo dice y hay que volver a desplegarlo. */
     static String descripcionTarea(String origen, int caracteres) {
         switch (origen) {
-            case "activa": return "★ activo del Worker (" + caracteres + " caracteres)";
+            case "activa": return "★ de salientes del Worker (" + caracteres + " caracteres)";
+            case "entrante": return "★ de entrantes del Worker (" + caracteres + " caracteres)";
             case "llamada": return "el de esta orden (" + caracteres + " caracteres)";
             case "ninguna": return "ninguno (solo las reglas de Aria; no hay ★ activo en el Worker)";
             default: return "el Worker no lo dijo (despliega el Worker nuevo)";
@@ -171,7 +182,7 @@ final class Tokens {
         return fechaServidorMs > 0 ? ahoraCelMs + (expiraMs - fechaServidorMs) - 1000 : expiraMs;
     }
 
-    private static Resultado pedirUnaVez(String urlWorker, String secreto, String idioma, int maxMin, String modo, String tarea) {
+    private static Resultado pedirUnaVez(String urlWorker, String secreto, String idioma, int maxMin, String modo, String tarea, boolean entrante) {
         HttpURLConnection con = null;
         try {
             URL url = new URL(urlConParametros(urlWorker, idioma, maxMin, modo));
@@ -183,7 +194,7 @@ final class Tokens {
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json");
             con.setRequestProperty("X-Device-Secret", secreto);
-            byte[] cuerpo = cuerpoDelPedido(idioma, maxMin, modo, tarea).getBytes("UTF-8");
+            byte[] cuerpo = cuerpoDelPedido(idioma, maxMin, modo, tarea, entrante).getBytes("UTF-8");
             con.setFixedLengthStreamingMode(cuerpo.length);
             try (OutputStream os = con.getOutputStream()) {
                 os.write(cuerpo);

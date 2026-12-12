@@ -66,6 +66,10 @@ public class PruebaMac {
                 "pedido: con consulta previa usa «&», el techo se topa en 5 y el modo se normaliza");
         comprueba(Tokens.urlConParametros("https://h.example", "fr", 0, "otro").endsWith("?idioma=es&max_min=1&modo=servicios"),
                 "pedido: idioma raro → es, techo 0 → 1, modo raro → servicios");
+        comprueba(Tokens.cuerpoDelPedido("es", 4, "persona", "", true).contains("\"direccion\":\"entrante\"")
+                && !Tokens.cuerpoDelPedido("es", 4, "persona", "", false).contains("direccion")
+                && Tokens.descripcionTarea("entrante", 10).contains("entrantes") && Tokens.descripcionTarea("", 0).contains("despliega"),
+                "token: una llamada que Aria contesta pide el prompt de entrantes y la bitácora lo dice");
         comprueba(Tokens.cuerpoDelPedido("es", 4, "persona").equals("{\"idioma\":\"es\",\"max_min\":4,\"modo\":\"persona\"}"),
                 "pedido: el mismo pedido en el cuerpo JSON");
         long ahora = System.currentTimeMillis();
@@ -704,6 +708,31 @@ public class PruebaMac {
         Ajustes.guardarEntrantes(c, true, " 3117257953 ", false, 99, 0);
         comprueba(Ajustes.entrantesActivo(c) && Ajustes.entrantesLista(c).equals("3117257953") && Ajustes.entrantesTimbres(c) == Entrantes.TIMBRES_MAX && Ajustes.entrantesMaxDia(c) == 1,
                 "entrantes: lo guardado se lee igual y los números se acotan");
+        // ---- Mensaje escrito de WhatsApp ----
+        comprueba(MensajeWa.armar("Hola {nombre}, soy Aria, agente artificial. Te llamé.", "Ana", false).equals("Hola Ana, soy Aria, agente artificial. Te llamé.")
+                && MensajeWa.armar("Hola {nombre}, soy Aria, agente artificial.", "", false).equals("Hola, soy Aria, agente artificial."),
+                "mensaje WhatsApp: {nombre} se llena y, sin nombre, se quita sin dejar un hueco");
+        comprueba(MensajeWa.armar("Te llamé hace un momento.", "Ana", false).startsWith(MensajeWa.AVISO_IA)
+                && MensajeWa.armar("", "", true).equals(MensajeWa.DEFECTO_ENTRANTE) && MensajeWa.armar(null, "Ana", false).contains("Ana"),
+                "mensaje WhatsApp: si la plantilla no dice que es una IA se antepone; vacío usa el texto de fábrica");
+        comprueba(MensajeWa.armar("a".repeat(900) + " artificial", "", false).length() <= MensajeWa.MAX, "mensaje WhatsApp: máximo 500 caracteres");
+        comprueba(MensajeWa.destino("3117257953", "57").equals("573117257953") && MensajeWa.destino("+57 311 725 7953", "57").equals("573117257953")
+                && MensajeWa.destino("María", "57").isEmpty() && MensajeWa.destino("123", "57").isEmpty() && MensajeWa.destino("3117257953", "").equals("3117257953"),
+                "mensaje WhatsApp: el destino lleva el país si faltaba y un nombre no es un número");
+        comprueba(MensajeWa.url("573117257953", "Hola, ¿qué tal?").equals("https://wa.me/573117257953?text=Hola%2C%20%C2%BFqu%C3%A9%20tal%3F"),
+                "mensaje WhatsApp: el enlace codifica el texto con %20");
+        comprueba(UiWhatsapp.ENVIAR.matcher("Enviar").matches() && UiWhatsapp.ENVIAR.matcher("send").matches() && !UiWhatsapp.ENVIAR.matcher("Mensaje de voz").matches(),
+                "mensaje WhatsApp: se reconoce el botón «Enviar» y no el del micrófono");
+        comprueba(!Ajustes.mensajeWaSaliente(c) && !Ajustes.mensajeWaEntrante(c) && Ajustes.mensajeWaPermitido(c, "573117257953", 1_000_000_000L),
+                "mensaje WhatsApp: de fábrica apagado y se puede escribir");
+        Ajustes.guardarMensajesWa(c, true, false, " Hola ", "");
+        comprueba(Ajustes.mensajeWaSaliente(c) && !Ajustes.mensajeWaEntrante(c) && Ajustes.mensajeWaTextoSaliente(c).equals("Hola"), "mensaje WhatsApp: lo guardado se lee igual");
+        Ajustes.anotarMensajeWa(c, "573117257953", 1_000_000_000L);
+        comprueba(!Ajustes.mensajeWaPermitido(c, "573117257953", 1_000_000_000L + 3_600_000L) && Ajustes.mensajeWaPermitido(c, "573117257953", 1_000_000_000L + MensajeWa.ENTRE_MENSAJES_MS)
+                && Ajustes.mensajeWaPermitido(c, "573001112233", 1_000_000_000L + 1000),
+                "mensaje WhatsApp: un número solo recibe uno cada 12 h; otro número sí");
+        for (int k = 0; k < MensajeWa.MAX_DIA; k++) Ajustes.anotarMensajeWa(c, "5730000000" + (10 + k), 1_000_000_000L);
+        comprueba(!Ajustes.mensajeWaPermitido(c, "573009998877", 2_000_000_000L), "mensaje WhatsApp: tope de " + MensajeWa.MAX_DIA + " al día");
         Ajustes.sumarEntranteHoy(c);
         Ajustes.sumarEntranteHoy(c);
         comprueba(Ajustes.entrantesHoy(c) == 2, "entrantes: la cuenta del día suma");

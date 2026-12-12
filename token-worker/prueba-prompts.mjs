@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 grachos (obra derivada de Agente Isabella, de David Ruiz Duarte (viajatech))
 // SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
 // Prueba de src/prompts.mjs con un KV de mentira (sin Worker ni red).
-import { idDeNombre, limpiarPrompt, manejar, textoActivo, MAX_PROMPTS } from "./src/prompts.mjs";
+import { idDeNombre, limpiarPrompt, manejar, textoActivo, textoParaLlamada, MAX_PROMPTS } from "./src/prompts.mjs";
 let fallos = 0;
 const ok = (c, d) => { console.log(`${c ? "  ✓" : "  ✗ FALLA"} ${d}`); if (!c) fallos++; };
 class KV {
@@ -47,6 +47,28 @@ for (let i = 0; i < MAX_PROMPTS; i++) await manejar("PUT", `p${i}`.replace(/^/, 
 r = await manejar("PUT", "/prompts/otro", J({ nombre: "Otro", texto: "t" }), kv2, "t");
 ok(r.status === 409 && r.cuerpo.error === "demasiados_prompts", `el prompt ${MAX_PROMPTS + 1} se rechaza`);
 ok((await manejar("PUT", "/prompts/p0", J({ nombre: "P0", texto: "otro" }), kv2, "t")).status === 200, "pero editar uno existente sí se puede");
+// Dos favoritos: salientes (★) y entrantes.
+const kv3 = new KV();
+await manejar("PUT", "/prompts/saliente-a", J({ nombre: "Saliente A", texto: "texto saliente" }), kv3, "t");
+await manejar("PUT", "/prompts/entrante-b", J({ nombre: "Entrante B", texto: "texto entrante" }), kv3, "t");
+ok((await textoParaLlamada(kv3, "entrante")).texto === "" && (await textoParaLlamada(kv3, "saliente")).origen === "", "sin favoritos no hay prompt");
+await manejar("PUT", "/prompts-activo", J({ id: "saliente-a" }), kv3, "t");
+let q = await textoParaLlamada(kv3, "entrante");
+ok(q.texto === "texto saliente" && q.origen === "activa", "entrante sin favorito propio cae en el de salientes");
+r = await manejar("PUT", "/prompts-activo", J({ id: "entrante-b", tipo: "entrante" }), kv3, "t");
+ok(r.status === 200 && r.cuerpo.tipo === "entrante", "marca el favorito de entrantes");
+q = await textoParaLlamada(kv3, "entrante");
+ok(q.texto === "texto entrante" && q.origen === "entrante", "una llamada entrante usa el favorito de entrantes");
+q = await textoParaLlamada(kv3, "saliente");
+ok(q.texto === "texto saliente" && q.origen === "activa", "una saliente sigue usando el ★ de salientes");
+r = await manejar("GET", "/prompts", "", kv3, "t");
+ok(r.cuerpo.activo === "saliente-a" && r.cuerpo.entrante === "entrante-b", "la lista dice los dos favoritos");
+ok((await manejar("PUT", "/prompts-activo", J({ id: "no-hay", tipo: "entrante" }), kv3, "t")).status === 404, "no se marca un prompt que no existe");
+await manejar("DELETE", "/prompts/entrante-b", "", kv3, "t");
+r = await manejar("GET", "/prompts", "", kv3, "t");
+ok(r.cuerpo.entrante === "" && (await textoParaLlamada(kv3, "entrante")).origen === "activa", "borrar el favorito de entrantes lo desmarca y vuelve al de salientes");
+await manejar("PUT", "/prompts-activo", J({ id: "", tipo: "entrante" }), kv3, "t");
+ok((await manejar("GET", "/prompts", "", kv3, "t")).cuerpo.activo === "saliente-a", "desmarcar el de entrantes no toca el de salientes");
 const roto = { get: async () => { throw new Error("kv"); } };
 ok((await textoActivo(roto)) === "", "si KV falla, textoActivo da «» (el token no se bloquea)");
 console.log(fallos ? `\n${fallos} fallan` : "\ntodas pasan");

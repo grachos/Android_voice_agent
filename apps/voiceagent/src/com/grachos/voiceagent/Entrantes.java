@@ -43,6 +43,11 @@ final class Entrantes {
         return titulo != null && titulo.toString().trim().matches("(?iu)(contestar|responder|atender|aceptar|answer|accept|pick up)");
     }
 
+    /** Botón de la notificación de llamada en curso (o saliendo) de WhatsApp que la termina. No incluye «Rechazar»: eso es de las que suenan. */
+    static boolean esAccionColgar(CharSequence titulo) {
+        return titulo != null && titulo.toString().trim().matches("(?iu)(colgar|finalizar|finalizar llamada|terminar|terminar llamada|cancelar|cancelar llamada|hang up|end call|end|cancel)");
+    }
+
     /** Título de una notificación de llamada de WhatsApp → lo que se compara con la lista (número o nombre). Quita adornos de WhatsApp. */
     static String llamanteDeTitulo(CharSequence titulo) {
         if (titulo == null) return "";

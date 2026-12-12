@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2026 grachos (obra derivada de Agente Isabella, de David Ruiz Duarte (viajatech))
+// SPDX-License-Identifier: LicenseRef-Agente-Isabella-1.0
+// Android Voice Agent · obra derivada de Agente Isabella (David Ruiz Duarte, viajatech). Uso no comercial y con atribución: ver LICENSE y NOTICE.
+package com.grachos.voiceagent;
+
+/**
+ * Mensaje ESCRITO de WhatsApp que Aria deja cuando una llamada no se concreta (no le contestaron, o colgaron antes de que
+ * ella contestara). Reglas puras, sin Android: se prueban en la Mac. El mensaje siempre dice que viene de una inteligencia
+ * artificial (si la plantilla no lo dice, se antepone), nunca pasa de 500 caracteres y se manda a lo más una vez por número
+ * cada 12 horas y 20 al día (ver Ajustes).
+ */
+final class MensajeWa {
+    static final int MAX = 500;
+    static final int MAX_DIA = 20;
+    static final long ENTRE_MENSAJES_MS = 12L * 60 * 60 * 1000;
+    static final String AVISO_IA = "Soy Aria, agente artificial. ";
+    static final String DEFECTO_SALIENTE = "Hola {nombre}, soy Aria, agente artificial. Te llamé hace un momento y no pude hablar contigo. "
+            + "Cuando puedas, responde este mensaje y te atiendo.";
+    static final String DEFECTO_ENTRANTE = "Hola, soy Aria, agente artificial. Vi tu llamada y no alcancé a contestar. "
+            + "Cuéntame por aquí en qué te puedo ayudar.";
+
+    private MensajeWa() {}
+
+    /** Plantilla con {nombre} → texto final. Sin nombre, se quita «{nombre}» y el espacio que lo precede (queda «Hola, soy…»). */
+    static String armar(String plantilla, String nombre, boolean entrante) {
+        String base = plantilla == null || plantilla.trim().isEmpty() ? (entrante ? DEFECTO_ENTRANTE : DEFECTO_SALIENTE) : plantilla.trim();
+        String n = nombre == null ? "" : nombre.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        if (n.length() > 40) n = n.substring(0, 40).trim();
+        String t = n.isEmpty() ? base.replaceAll(" *\\{nombre\\}", "") : base.replace("{nombre}", n);
+        t = t.replaceAll("[ \\t]+", " ").trim();
+        String bajo = t.toLowerCase(java.util.Locale.ROOT);
+        if (!bajo.contains("artificial")) t = AVISO_IA + t;
+        return t.length() > MAX ? t.substring(0, MAX).trim() : t;
+    }
+
+    /** Número de WhatsApp (con país, solo dígitos) a partir de lo que llegó; «» si no es un número usable. */
+    static String destino(String quien, String pais) {
+        String d = quien == null ? "" : quien.replaceAll("[^0-9]", "");
+        String p = pais == null ? "" : pais.replaceAll("[^0-9]", "");
+        if (d.length() == 10 && !p.isEmpty()) d = p + d;
+        return d.length() >= 8 && d.length() <= 15 ? d : "";
+    }
+
+    /** Enlace que abre el chat con el texto ya escrito (WhatsApp lo deja listo para «Enviar»). */
+    static String url(String digitos, String mensaje) {
+        String codificado;
+        try {
+            codificado = java.net.URLEncoder.encode(mensaje, "UTF-8").replace("+", "%20");
+        } catch (java.io.UnsupportedEncodingException e) {
+            codificado = ""; // UTF-8 siempre existe
+        }
+        return "https://wa.me/" + digitos + "?text=" + codificado;
+    }
+}

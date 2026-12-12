@@ -8,7 +8,9 @@
 //   GET    /prompts              → {ok, activo, prompts:[{id,nombre,texto,actualizado}]}
 //   PUT    /prompts/<id>         {nombre, texto}  crea o reemplaza
 //   DELETE /prompts/<id>
-//   PUT    /prompts-activo       {id}  («» = ninguno)
+//   PUT    /prompts-activo       {id, tipo?}  («» = ninguno). tipo «entrante» marca el favorito de las llamadas que Aria contesta;
+//                                 sin tipo (o «saliente») marca el de las llamadas que Aria hace.
+//   GET /prompts devuelve además `entrante` (el id del favorito de entrantes, «» si no hay).
 import { limpiarTarea } from "./tarea.mjs";
 
 export const MAX_PROMPTS = 30;
@@ -16,6 +18,8 @@ export const NOMBRE_MAX = 40;
 export const MAX_CUERPO_PROMPT = 8192;
 const PREFIJO = "prompt:";
 const CLAVE_ACTIVO = "prompt-activo";
+const CLAVE_ENTRANTE = "prompt-entrante";
+const claveDe = (tipo) => (tipo === "entrante" ? CLAVE_ENTRANTE : CLAVE_ACTIVO);
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** «Cobranza amable» → «cobranza-amable». Vacío si el nombre no tiene letras ni números. */
@@ -47,15 +51,36 @@ async function leerTodos(kv) {
   return salida;
 }
 
-/** Texto del prompt activo, o «» si no hay (o si algo falla: el token nunca se bloquea por esto). */
+async function textoDe(kv, clave) {
+  const id = await kv.get(clave);
+  if (!id || !ID_RE.test(id)) return "";
+  const v = await kv.get(PREFIJO + id, "json");
+  return v && typeof v.texto === "string" ? v.texto : "";
+}
+
+/** Texto del prompt activo (favorito de salientes), o «» si no hay (o si algo falla: el token nunca se bloquea por esto). */
 export async function textoActivo(kv) {
   try {
-    const id = await kv.get(CLAVE_ACTIVO);
-    if (!id || !ID_RE.test(id)) return "";
-    const v = await kv.get(PREFIJO + id, "json");
-    return v && typeof v.texto === "string" ? v.texto : "";
+    return await textoDe(kv, CLAVE_ACTIVO);
   } catch {
     return "";
+  }
+}
+
+/**
+ * Prompt para una llamada según su dirección. Entrante: el favorito de entrantes y, si no hay, el de salientes.
+ * Devuelve {texto, origen}; origen «entrante», «activa» o «» (sin prompt guardado).
+ */
+export async function textoParaLlamada(kv, direccion) {
+  try {
+    if (direccion === "entrante") {
+      const t = await textoDe(kv, CLAVE_ENTRANTE);
+      if (t) return { texto: t, origen: "entrante" };
+    }
+    const t = await textoDe(kv, CLAVE_ACTIVO);
+    return t ? { texto: t, origen: "activa" } : { texto: "", origen: "" };
+  } catch {
+    return { texto: "", origen: "" };
   }
 }
 
@@ -74,18 +99,25 @@ export async function manejar(metodo, ruta, texto, kv, ahoraIso) {
   if (ruta === "/prompts" && metodo === "GET") {
     const prompts = (await leerTodos(kv)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     const activo = (await kv.get(CLAVE_ACTIVO)) ?? "";
-    return bien({ activo: prompts.some((p) => p.id === activo) ? activo : "", prompts });
+    const entrante = (await kv.get(CLAVE_ENTRANTE)) ?? "";
+    return bien({
+      activo: prompts.some((p) => p.id === activo) ? activo : "",
+      entrante: prompts.some((p) => p.id === entrante) ? entrante : "",
+      prompts,
+    });
   }
   if (ruta === "/prompts-activo" && metodo === "PUT") {
     const p = parse();
     if (p.error) return mal(400, p.error);
     const id = p.valor && typeof p.valor.id === "string" ? p.valor.id : null;
     if (id === null) return mal(400, "id_invalido");
-    if (id === "") { await kv.delete(CLAVE_ACTIVO); return bien({ activo: "" }); }
+    const tipo = p.valor.tipo === "entrante" ? "entrante" : "saliente";
+    const clave = claveDe(tipo);
+    if (id === "") { await kv.delete(clave); return bien({ activo: "", tipo }); }
     if (!ID_RE.test(id)) return mal(400, "id_invalido");
     if (!(await kv.get(PREFIJO + id))) return mal(404, "no_hay_prompt");
-    await kv.put(CLAVE_ACTIVO, id);
-    return bien({ activo: id });
+    await kv.put(clave, id);
+    return bien({ activo: id, tipo });
   }
   const m = /^\/prompts\/([^/]+)$/.exec(ruta);
   if (m) {
@@ -104,6 +136,7 @@ export async function manejar(metodo, ruta, texto, kv, ahoraIso) {
     if (metodo === "DELETE") {
       await kv.delete(PREFIJO + id);
       if ((await kv.get(CLAVE_ACTIVO)) === id) await kv.delete(CLAVE_ACTIVO);
+      if ((await kv.get(CLAVE_ENTRANTE)) === id) await kv.delete(CLAVE_ENTRANTE);
       return bien({ id });
     }
   }

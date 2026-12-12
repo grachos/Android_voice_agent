@@ -119,12 +119,44 @@ public class MainActivity extends Activity {
         }
         final LinearLayout pLlamar = paginas[0], pCampana = paginas[1], pAjustes = paginas[2], pBitacora = paginas[3];
 
-        // --- Llamada ---
-        LinearLayout t1 = tarjeta(pLlamar, "Llamada");
+        // --- Llamada: lo esencial arriba; lo de laboratorio, en un panel plegado más abajo ---
+        final SharedPreferences prefsUi = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE);
+        LinearLayout t1 = tarjeta(pLlamar, "Llamar con Aria");
         numero = campo(t1, "Número (tuyo o de alguien que aceptó)", "", InputType.TYPE_CLASS_PHONE);
-        LinearLayout fila = filaHorizontal(t1);
-        maxmin = campoEnFila(fila, "Techo (min)", "3", InputType.TYPE_CLASS_NUMBER, 1);
-        LinearLayout filaSel = colEnFila(fila, 2);
+        maxmin = campo(t1, "Techo de la llamada (minutos)", "3", InputType.TYPE_CLASS_NUMBER);
+        final LinearLayout panelLab = new LinearLayout(this);
+        panelLab.setOrientation(LinearLayout.VERTICAL);
+        panelLab.setVisibility(View.GONE);
+        // Llamada de WhatsApp (u otra app VoIP) en vez de llamada por chip: equivale a --es ayudante voip. Aria entra a la
+        // llamada de WhatsApp que ya esté activa (con el micrófono de WhatsApp SIN silenciar). Gana sobre «Modo SIN ROOT».
+        chkWhatsapp = new CheckBox(this);
+        chkWhatsapp.setText("Llamar por WhatsApp (sin marcar = llamada normal por chip). Pantalla encendida y micrófono de WhatsApp sin silenciar.");
+        chkWhatsapp.setTextColor(TEXTO);
+        chkWhatsapp.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkWhatsapp.setChecked(prefsUi.getBoolean("ui_whatsapp_default", false));
+        chkWhatsapp.setSaveEnabled(false);
+        chkWhatsapp.setOnCheckedChangeListener((b, encendido) -> {
+            prefsUi.edit().putBoolean("ui_whatsapp_default", encendido).apply();
+            cancelarConfirmacion("Cambiaste «Llamada de WhatsApp»: la confirmación se cancela; no marqué. Vuelve a empezar.");
+        });
+        t1.addView(chkWhatsapp);
+
+        boton(t1, "Llamar con Aria", ACENTO, v -> tocarMarcar("llamar"));
+        boton(t1, "Colgar", COLGAR, v -> {
+            cancelarConfirmacion(null);
+            enviar("colgar");
+        });
+        // Segundo paso de la confirmación: aparece aquí abajo, lejos de los botones que la arman.
+        btnConfirmar = boton(t1, "", OK, v -> confirmarMarcar());
+        btnConfirmar.setVisibility(View.GONE);
+
+        LinearLayout tl = tarjeta(pLlamar, "Pruebas y laboratorio");
+        texto(tl, "Opciones para probar el audio y la ruta de la llamada. No hace falta tocarlas para el uso normal.", 12, SUAVE);
+        boton(tl, "Mostrar u ocultar opciones avanzadas", TARJETA_BOTON, v -> panelLab.setVisibility(panelLab.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        tl.addView(panelLab);
+        boton(panelLab, "Aria sin llamada (prueba de voz)", TARJETA_BOTON, v -> pedirYEnviar("persona"));
+        boton(panelLab, "Solo marcar (sin Aria)", TARJETA_BOTON, v -> tocarMarcar("solo_marcar"));
+        LinearLayout filaSel = filaHorizontal(panelLab);
         btnFuente = botonTenue(filaSel, "Mic: " + FUENTES[iFuente], v -> {
             iFuente = (iFuente + 1) % FUENTES.length;
             btnFuente.setText("Mic: " + FUENTES[iFuente]);
@@ -133,10 +165,9 @@ public class MainActivity extends Activity {
             iUso = (iUso + 1) % USOS.length;
             btnUso.setText("Salida: " + USOS[iUso]);
         });
-
         // Modo del preámbulo que acuña el Worker (servicios | persona | flexible). Arranca en el que guardó `config`;
         // lo de aquí vale para la orden que salga de esta pantalla (no se guarda).
-        texto(t1, "Modo de Aria", 12, SUAVE);
+        texto(panelLab, "Modo de Aria", 12, SUAVE);
         selModo = new RadioGroup(this);
         selModo.setOrientation(RadioGroup.HORIZONTAL);
         String guardado = Ajustes.modo(this);
@@ -151,7 +182,7 @@ public class MainActivity extends Activity {
             selModo.addView(rb);
             if (Ajustes.MODOS[k].equals(guardado)) selModo.check(idsModo[k]);
         }
-        t1.addView(selModo);
+        panelLab.addView(selModo);
 
         // Grabar (2.5): solo para la orden que sale de aquí; arranca apagado, no se guarda y se apaga al enviar.
         chkGrabar = new CheckBox(this);
@@ -162,7 +193,7 @@ public class MainActivity extends Activity {
         chkGrabar.setSaveEnabled(false); // ni al girar la pantalla se restaura
         chkGrabar.setOnCheckedChangeListener((b, encendido) ->
                 cancelarConfirmacion("Cambiaste «Grabar»: la confirmación se cancela; no marqué. Vuelve a empezar."));
-        t1.addView(chkGrabar);
+        panelLab.addView(chkGrabar);
 
         // Sin bocina (2.6): la orden sale con bocina 0 y la app no pide la bocina (la ruta la deja Telecom: auricular,
         // audífonos o Bluetooth). Arranca apagado, no se guarda y se queda como esté entre órdenes.
@@ -174,14 +205,13 @@ public class MainActivity extends Activity {
         chkSinBocina.setSaveEnabled(false);
         chkSinBocina.setOnCheckedChangeListener((b, encendido) ->
                 cancelarConfirmacion("Cambiaste «Sin bocina»: la confirmación se cancela; no marqué. Vuelve a empezar."));
-        t1.addView(chkSinBocina);
+        panelLab.addView(chkSinBocina);
 
         // 2.7 (RAÍZ): opt-in que enciende la ruta root (SumideroRaiz tinyplay MM2 + FuenteRaiz tinycap MM9) para que el
         // audio sí entre al modem; apagado = ruta clásica (AudioTrack bocina + AudioRecord del mic Android), como antes.
         // A diferencia de «Grabar» y «Sin bocina», ESTE SÍ persiste entre sesiones para que David lo deje puesto y marque
         // desde la UI. Equivale al --es raiz 1 que llega por adb. El sondeo real (su + binarios + mixers I-3) lo hace
         // RaizUtil dentro de LlamadaService; si falla, se cae a la ruta nativa (lo registra la bitácora).
-        final SharedPreferences prefsUi = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE);
         chkRaiz = new CheckBox(this);
         chkRaiz.setText("Modo RAÍZ (ruta root VoLTE: tinyplay/tinycap vía su)");
         chkRaiz.setTextColor(TEXTO);
@@ -192,7 +222,7 @@ public class MainActivity extends Activity {
             prefsUi.edit().putBoolean("ui_raiz_default", encendido).apply();
             cancelarConfirmacion("Cambiaste «Modo RAÍZ»: la confirmación se cancela; no marqué. Vuelve a empezar.");
         });
-        t1.addView(chkRaiz);
+        panelLab.addView(chkRaiz);
 
         // Sin root: el audio de la llamada pasa por el ayudante de «shell» (iniciar_ayudante.sh/.ps1, una vez tras cada
         // reinicio del cel). Equivale a --es ayudante 1. Persiste como el Modo RAÍZ. Si están los dos, gana este.
@@ -206,21 +236,7 @@ public class MainActivity extends Activity {
             prefsUi.edit().putBoolean("ui_ayudante_default", encendido).apply();
             cancelarConfirmacion("Cambiaste «Modo SIN ROOT»: la confirmación se cancela; no marqué. Vuelve a empezar.");
         });
-        t1.addView(chkAyudante);
-
-        // Llamada de WhatsApp (u otra app VoIP) en vez de llamada por chip: equivale a --es ayudante voip. Aria entra a la
-        // llamada de WhatsApp que ya esté activa (con el micrófono de WhatsApp SIN silenciar). Gana sobre «Modo SIN ROOT».
-        chkWhatsapp = new CheckBox(this);
-        chkWhatsapp.setText("Llamada de WhatsApp (sin root). «Llamar con Aria» marca por WhatsApp; «Aria sin llamada» entra a la llamada activa. Micrófono de WhatsApp sin silenciar y pantalla encendida");
-        chkWhatsapp.setTextColor(TEXTO);
-        chkWhatsapp.setButtonTintList(ColorStateList.valueOf(ACENTO));
-        chkWhatsapp.setChecked(prefsUi.getBoolean("ui_whatsapp_default", false));
-        chkWhatsapp.setSaveEnabled(false);
-        chkWhatsapp.setOnCheckedChangeListener((b, encendido) -> {
-            prefsUi.edit().putBoolean("ui_whatsapp_default", encendido).apply();
-            cancelarConfirmacion("Cambiaste «Llamada de WhatsApp»: la confirmación se cancela; no marqué. Vuelve a empezar.");
-        });
-        t1.addView(chkWhatsapp);
+        panelLab.addView(chkAyudante);
 
         // v7.3: palanca directa de volumen de la voz de Aria en ruta RAÍZ. Default 30 (×3.0) =
         // v6-exacto; subir a 45-60 (×4.5-×6.0) cuando el A55 reporta que suena bajito. Clamp del
@@ -228,21 +244,21 @@ public class MainActivity extends Activity {
         // manda en cada orden como --es ganancia_tts N. No cancela la confirmación (es un número que
         // David puede estar ajustando mientras arma la orden).
         int gananciaDef = prefsUi.getInt("ui_ganancia_tts", 30);
-        gananciaTts = campo(t1, "Volumen TTS (décimas; 10=×1.0 … 30=×3.0 default … 50=×5.0; sube a 45-60 si suena bajito)",
+        gananciaTts = campo(panelLab, "Volumen TTS (décimas; 10=×1.0 … 30=×3.0 default … 50=×5.0; sube a 45-60 si suena bajito)",
                 String.valueOf(gananciaDef), InputType.TYPE_CLASS_NUMBER);
 
         // v7.3: bloque "Audio avanzado" oculto por default. Expone las palancas v7 que hoy solo
         // llegaban por --es desde adb (pre-énfasis, dither, soft-clip knee, prefill). Todas tienen
         // default v6-exacto; mientras no se toquen, el Intent sale idéntico a v7.2. Patrón de
         // panelDiag (línea 190): botón que alterna visibilidad.
-        boton(t1, "Audio avanzado (opt-in; solo ruta RAÍZ)", TARJETA_BOTON, v -> {
+        boton(panelLab, "Audio avanzado (opt-in; solo ruta RAÍZ)", TARJETA_BOTON, v -> {
             boolean ver = panelAvanzado.getVisibility() != View.VISIBLE;
             panelAvanzado.setVisibility(ver ? View.VISIBLE : View.GONE);
         });
         panelAvanzado = new LinearLayout(this);
         panelAvanzado.setOrientation(LinearLayout.VERTICAL);
         panelAvanzado.setVisibility(View.GONE);
-        t1.addView(panelAvanzado);
+        panelLab.addView(panelAvanzado);
         int preenDef = prefsUi.getInt("ui_preenfasis", 0);
         preenfasis = campo(panelAvanzado, "Pre-énfasis α×100 (0..30; 0=off default v6; 12=α=0.12 compensa rolloff AMR-WB)",
                 String.valueOf(preenDef), InputType.TYPE_CLASS_NUMBER);
@@ -260,17 +276,6 @@ public class MainActivity extends Activity {
         int hpfDef = prefsUi.getInt("ui_hpf_hz", 0);
         hpfHz = campo(panelAvanzado, "HPF Hz (0..200; 0=off default v7.3; 80-120 quita rumble sub-grave y libera headroom al tanh)",
                 String.valueOf(hpfDef), InputType.TYPE_CLASS_NUMBER);
-
-        boton(t1, "Llamar con Aria", ACENTO, v -> tocarMarcar("llamar"));
-        boton(t1, "Solo marcar (sin Aria)", TARJETA_BOTON, v -> tocarMarcar("solo_marcar"));
-        boton(t1, "Aria sin llamada (prueba)", TARJETA_BOTON, v -> pedirYEnviar("persona"));
-        boton(t1, "Colgar", COLGAR, v -> {
-            cancelarConfirmacion(null);
-            enviar("colgar");
-        });
-        // Segundo paso de la confirmación: aparece aquí abajo, lejos de los botones que la arman.
-        btnConfirmar = boton(t1, "", OK, v -> confirmarMarcar());
-        btnConfirmar.setVisibility(View.GONE);
 
         // --- Campaña ---
         LinearLayout tp = tarjeta(pCampana, "Avance de la campaña");
@@ -301,15 +306,8 @@ public class MainActivity extends Activity {
         tc.addView(chkWhatsappC);
         texto(tc, "2. ¿Qué hará Aria en cada llamada?", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
         texto(tc, "Escribe {{columna}} para meter el dato de cada fila (ej. «Saluda a {{nombre}} y recuérdale su cita de {{fecha}}»).", 12, SUAVE);
-        texto(tc, "Prompts guardados (en tu Worker). El marcado con ★ lo usa el agente en cualquier llamada que no traiga un prompt propio.", 12, SUAVE);
-        lblPrompts = texto(tc, "Cargando prompts…", 13, TEXTO);
-        LinearLayout filaP = filaHorizontal(tc);
-        botonEnFila(filaP, "Elegir…", v -> elegirPrompt());
-        botonEnFila(filaP, "★ Agente", v -> marcarPromptActivo());
-        LinearLayout filaP2 = filaHorizontal(tc);
-        botonEnFila(filaP2, "Guardar este", v -> guardarPromptActual());
-        botonEnFila(filaP2, "Borrar", v -> borrarPromptElegido());
-        promptCampana = campo(tc, "Prompt (máx. 1500 caracteres; las reglas fijas de Aria siempre mandan)",
+        boton(tc, "Cargar uno de mis prompts guardados…", TARJETA_BOTON, v -> elegirPromptParaCampana());
+        promptCampana = campo(tc, "Prompt de esta campaña (máx. 1500 caracteres; si lo dejas vacío, rige el ★ de salientes)",
                 prefsUi.getString("ui_campana_prompt", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         promptCampana.setMinLines(4);
         promptCampana.setGravity(Gravity.TOP);
@@ -322,11 +320,26 @@ public class MainActivity extends Activity {
         resumenCampana = texto(tc, "Aún no hay archivo.", 12, TEXTO);
         texto(tc, "4. Empieza", 14, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
         boton(tc, "Empezar campaña", OK, v -> pedirCampana());
+
+        // --- Prompts de Aria (guardados en el Worker): dos favoritos, uno para salientes y otro para entrantes ---
+        LinearLayout tpr = tarjeta(pAjustes, "Prompts de Aria");
+        texto(tpr, "Guardados en tu Worker. «★ Salientes» lo usa Aria cuando ella llama; «★ Entrantes», cuando contesta. Si no marcas uno de entrantes, contesta con el de salientes. Las reglas fijas de Aria siempre mandan.", 12, SUAVE);
+        lblPrompts = texto(tpr, "Cargando prompts…", 13, TEXTO);
+        LinearLayout filaP = filaHorizontal(tpr);
+        botonEnFila(filaP, "Elegir…", v -> elegirPrompt());
+        botonEnFila(filaP, "Borrar", v -> borrarPromptElegido());
+        LinearLayout filaP2 = filaHorizontal(tpr);
+        botonEnFila(filaP2, "★ Salientes", v -> marcarPromptFavorito(false));
+        botonEnFila(filaP2, "★ Entrantes", v -> marcarPromptFavorito(true));
+        promptEditor = campo(tpr, "Texto del prompt (máx. 1500 caracteres)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        promptEditor.setMinLines(5);
+        promptEditor.setGravity(Gravity.TOP);
+        boton(tpr, "Guardar este prompt", ACENTO, v -> guardarPromptActual());
         refrescarPrompts("");
 
         // --- Llamadas entrantes ---
         LinearLayout te = tarjeta(pAjustes, "Llamadas entrantes");
-        texto(te, "Aria contesta, se presenta como agente artificial y platica con el prompt marcado ★. Cada una gasta una llamada de las que da tu Worker al día.", 12, SUAVE);
+        texto(te, "Aria contesta, se presenta como agente artificial y platica con el «★ Entrantes» de la tarjeta de prompts (si no hay, el de salientes). Cada una gasta una llamada de las que da tu Worker al día.", 12, SUAVE);
         chkEntrantes = new CheckBox(this);
         chkEntrantes.setText("Contestar llamadas entrantes");
         chkEntrantes.setTextColor(TEXTO);
@@ -342,19 +355,6 @@ public class MainActivity extends Activity {
         chkEntCualquiera.setChecked(Ajustes.entrantesCualquiera(this));
         chkEntCualquiera.setSaveEnabled(false);
         te.addView(chkEntCualquiera);
-        TextView lblWa = texto(te, "WhatsApp que usa Aria (entrantes, salientes y campañas):", 12, SUAVE);
-        rgWa = new RadioGroup(this);
-        rgWa.setOrientation(RadioGroup.VERTICAL);
-        rbWaNormal = radioWa("WhatsApp", Ajustes.WA_NORMAL);
-        rbWaBusiness = radioWa("WhatsApp Business", Ajustes.WA_BUSINESS);
-        rgWa.addView(rbWaNormal);
-        rgWa.addView(rbWaBusiness);
-        (Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? rbWaBusiness : rbWaNormal).setChecked(true);
-        rgWa.setOnCheckedChangeListener((g, id) -> {
-            Ajustes.guardarWhatsappPaquete(this, id == rbWaBusiness.getId() ? Ajustes.WA_BUSINESS : Ajustes.WA_NORMAL);
-            pintarEntrantes();
-        });
-        te.addView(rgWa);
         chkEntWa = new CheckBox(this);
         chkEntWa.setText("También llamadas de WhatsApp (experimental)");
         chkEntWa.setTextColor(TEXTO);
@@ -369,8 +369,46 @@ public class MainActivity extends Activity {
         boton(te, "Guardar entrantes", ACENTO, v -> guardarEntrantes());
         pintarEntrantes();
 
-        // --- Token ---
-        LinearLayout tt = tarjeta(pAjustes, "Token de Aria (la llave nunca va al cel)");
+        // --- WhatsApp: cuál usar y el mensaje escrito cuando una llamada no se concreta ---
+        LinearLayout tw = tarjeta(pAjustes, "WhatsApp");
+        TextView lblWa = texto(tw, "¿Qué WhatsApp usa Aria? (para entrantes, salientes y campañas)", 13, TEXTO);
+        rgWa = new RadioGroup(this);
+        rgWa.setOrientation(RadioGroup.VERTICAL);
+        rbWaNormal = radioWa("WhatsApp", Ajustes.WA_NORMAL);
+        rbWaBusiness = radioWa("WhatsApp Business", Ajustes.WA_BUSINESS);
+        rgWa.addView(rbWaNormal);
+        rgWa.addView(rbWaBusiness);
+        (Ajustes.WA_BUSINESS.equals(Ajustes.whatsappPaquete(this)) ? rbWaBusiness : rbWaNormal).setChecked(true);
+        rgWa.setOnCheckedChangeListener((g, id) -> {
+            Ajustes.guardarWhatsappPaquete(this, id == rbWaBusiness.getId() ? Ajustes.WA_BUSINESS : Ajustes.WA_NORMAL);
+            pintarEntrantes();
+        });
+        tw.addView(rgWa);
+        texto(tw, "Mensaje escrito", 13, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
+        texto(tw, "Aria puede dejar un mensaje en el chat cuando la llamada no se concreta. Siempre aclara que es una inteligencia artificial. Máximo uno por número cada 12 horas y 20 al día. La pantalla debe estar encendida y desbloqueada. {nombre} se cambia por el nombre de la fila (en campañas).", 12, SUAVE);
+        chkMsgSal = new CheckBox(this);
+        chkMsgSal.setText("Si no me contestan una llamada que hizo Aria");
+        chkMsgSal.setTextColor(TEXTO);
+        chkMsgSal.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkMsgSal.setChecked(Ajustes.mensajeWaSaliente(this));
+        chkMsgSal.setSaveEnabled(false);
+        tw.addView(chkMsgSal);
+        txtMsgSal = campo(tw, "Mensaje para salientes", Ajustes.mensajeWaTextoSaliente(this).isEmpty() ? MensajeWa.DEFECTO_SALIENTE : Ajustes.mensajeWaTextoSaliente(this),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        chkMsgEnt = new CheckBox(this);
+        chkMsgEnt.setText("Si me llaman por WhatsApp y cuelgan antes de que Aria conteste");
+        chkMsgEnt.setTextColor(TEXTO);
+        chkMsgEnt.setButtonTintList(ColorStateList.valueOf(ACENTO));
+        chkMsgEnt.setChecked(Ajustes.mensajeWaEntrante(this));
+        chkMsgEnt.setSaveEnabled(false);
+        tw.addView(chkMsgEnt);
+        txtMsgEnt = campo(tw, "Mensaje para entrantes", Ajustes.mensajeWaTextoEntrante(this).isEmpty() ? MensajeWa.DEFECTO_ENTRANTE : Ajustes.mensajeWaTextoEntrante(this),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        estadoMsgWa = texto(tw, "", 12, TEXTO);
+        boton(tw, "Guardar WhatsApp", ACENTO, v -> guardarMensajesWa());
+
+        // --- Conexión ---
+        LinearLayout tt = tarjeta(pAjustes, "Conexión con tu Worker (la llave nunca va al cel)");
         token = campo(tt, "Token efímero (se pega o llega por adb; no se guarda)", "", InputType.TYPE_CLASS_TEXT);
         worker = campo(tt, "URL del Worker (opcional; acuña el token con el secreto del dispositivo)", "", InputType.TYPE_CLASS_TEXT);
 
@@ -806,6 +844,9 @@ public class MainActivity extends Activity {
 
     // ---- Llamadas entrantes ----
     private CheckBox chkEntrantes, chkEntCualquiera, chkEntWa;
+    private CheckBox chkMsgSal, chkMsgEnt;
+    private EditText txtMsgSal, txtMsgEnt;
+    private TextView estadoMsgWa;
     private RadioGroup rgWa;
     private RadioButton rbWaNormal, rbWaBusiness;
 
@@ -840,6 +881,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void guardarMensajesWa() {
+        String sal = txtMsgSal.getText().toString().trim(), ent = txtMsgEnt.getText().toString().trim();
+        Ajustes.guardarMensajesWa(this, chkMsgSal.isChecked(), chkMsgEnt.isChecked(), sal, ent);
+        boolean algo = chkMsgSal.isChecked() || chkMsgEnt.isChecked();
+        estadoMsgWa.setText(algo ? "Guardado. Así saldría un mensaje de salientes: «" + MensajeWa.armar(sal, "Ana", false) + "»" : "Guardado. Aria no escribe mensajes.");
+    }
+
     private void guardarEntrantes() {
         boolean activo = chkEntrantes.isChecked();
         Ajustes.guardarEntrantes(this, activo, listaEntrantes.getText().toString(), chkEntCualquiera.isChecked(),
@@ -855,8 +903,10 @@ public class MainActivity extends Activity {
     // ---- Prompts guardados (Worker) ----
     private TextView lblPrompts;
     private final List<Prompts.Item> promptsLista = new ArrayList<>();
-    private String promptActivo = "";
+    private String promptActivo = "";    // id del ★ de salientes
+    private String promptEntrante = "";   // id del ★ de entrantes
     private String promptElegidoId = "";
+    private EditText promptEditor;
 
     private void botonEnFila(LinearLayout fila, String etiqueta, View.OnClickListener accion) {
         Button b = botonTenue(fila, etiqueta, accion);
@@ -875,11 +925,17 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         if (promptsLista.isEmpty()) sb.append("Aún no hay prompts guardados.");
         else {
-            sb.append(promptsLista.size()).append(" guardados. Elegido: ").append(e == null ? "ninguno" : (e.id.equals(promptActivo) ? "★ " : "") + e.nombre);
-            for (Prompts.Item p : promptsLista) if (p.id.equals(promptActivo)) { sb.append("\nAgente: ★ ").append(p.nombre); break; }
+            sb.append(promptsLista.size()).append(" guardados. Elegido: ").append(e == null ? "ninguno" : e.nombre);
+            sb.append("\n★ Salientes: ").append(nombreDePrompt(promptActivo));
+            sb.append("\n★ Entrantes: ").append(promptEntrante.isEmpty() ? "ninguno (usa el de salientes)" : nombreDePrompt(promptEntrante));
         }
         if (aviso != null && !aviso.isEmpty()) sb.append("\n").append(aviso);
         lblPrompts.setText(sb.toString());
+    }
+
+    private String nombreDePrompt(String id) {
+        for (Prompts.Item p : promptsLista) if (p.id.equals(id)) return p.nombre;
+        return "ninguno";
     }
 
     /** Trae la lista del Worker (hilo aparte) y la pinta. */
@@ -892,6 +948,7 @@ public class MainActivity extends Activity {
                 promptsLista.clear();
                 promptsLista.addAll(l.items);
                 promptActivo = l.activo;
+                promptEntrante = l.entrante;
                 if (promptElegido() == null) promptElegidoId = l.activo;
                 pintarPrompts(avisoOk);
             });
@@ -903,31 +960,43 @@ public class MainActivity extends Activity {
         String[] nombres = new String[promptsLista.size()];
         for (int i = 0; i < nombres.length; i++) {
             Prompts.Item p = promptsLista.get(i);
-            nombres[i] = (p.id.equals(promptActivo) ? "★ " : "") + p.nombre;
+            nombres[i] = (p.id.equals(promptActivo) ? "★S " : "") + (p.id.equals(promptEntrante) ? "★E " : "") + p.nombre;
         }
         new AlertDialog.Builder(this).setTitle("Prompts guardados").setItems(nombres, (d, i) -> {
             Prompts.Item p = promptsLista.get(i);
             promptElegidoId = p.id;
-            promptCampana.setText(p.texto); // queda en el cuadro de abajo para la campaña (y para editarlo)
+            promptEditor.setText(p.texto); // queda en el cuadro de abajo para editarlo
             pintarPrompts("Cargado en el cuadro del prompt.");
         }).setNegativeButton("Cancelar", null).show();
     }
 
-    private void marcarPromptActivo() {
+    /** Desde «Campaña»: carga uno de los guardados en el prompt de la campaña. */
+    private void elegirPromptParaCampana() {
+        if (promptsLista.isEmpty()) { resumenCampana.setText("Aún no hay prompts guardados: créalos en Ajustes › Prompts de Aria."); return; }
+        String[] nombres = new String[promptsLista.size()];
+        for (int i = 0; i < nombres.length; i++) nombres[i] = promptsLista.get(i).nombre;
+        new AlertDialog.Builder(this).setTitle("Prompt para la campaña").setItems(nombres, (d, i) ->
+                promptCampana.setText(promptsLista.get(i).texto)).setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Marca (o, si ya era el favorito, desmarca) el prompt elegido como ★ de salientes o de entrantes. */
+    private void marcarPromptFavorito(boolean entrante) {
         Prompts.Item e = promptElegido();
         if (e == null) { pintarPrompts("Primero elige uno con «Elegir…»."); return; }
         final String url = Ajustes.worker(this), secreto = Tokens.secreto(this);
+        final boolean yaEs = e.id.equals(entrante ? promptEntrante : promptActivo);
+        final String de = entrante ? "entrantes" : "salientes";
         new Thread(() -> {
-            String err = Prompts.activar(url, secreto, e.id.equals(promptActivo) ? "" : e.id);
+            String err = Prompts.activar(url, secreto, yaEs ? "" : e.id, entrante);
             runOnUiThread(() -> {
                 if (!err.isEmpty()) { pintarPrompts("⚠ " + Prompts.explicar(err)); return; }
-                refrescarPrompts(e.id.equals(promptActivo) ? "Ya no hay prompt marcado para el agente." : "«" + e.nombre + "» es ahora el prompt del agente.");
+                refrescarPrompts(yaEs ? "Ya no hay ★ de " + de + "." : "«" + e.nombre + "» es ahora el ★ de " + de + ".");
             });
         }, "prompts-activo").start();
     }
 
     private void guardarPromptActual() {
-        final String texto = promptCampana.getText().toString().trim();
+        final String texto = promptEditor.getText().toString().trim();
         if (texto.isEmpty()) { pintarPrompts("Escribe antes el prompt en el cuadro de abajo."); return; }
         if (texto.length() > Campana.TAREA_MAX) { pintarPrompts("El prompt pasa de " + Campana.TAREA_MAX + " caracteres."); return; }
         EditText nombre = new EditText(this);

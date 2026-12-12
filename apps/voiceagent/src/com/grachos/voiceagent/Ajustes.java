@@ -161,6 +161,33 @@ final class Ajustes {
         return prefs(ctx).edit().putString("wa_paquete", WA_BUSINESS.equals(paquete) ? WA_BUSINESS : WA_NORMAL).commit();
     }
 
+    // ---- Mensaje escrito de WhatsApp cuando una llamada no se concreta (apagado por defecto) ----
+    static boolean mensajeWaSaliente(Context ctx) { return prefs(ctx).getBoolean("msgwa_sal", false); }
+    static boolean mensajeWaEntrante(Context ctx) { return prefs(ctx).getBoolean("msgwa_ent", false); }
+    static String mensajeWaTextoSaliente(Context ctx) { return prefs(ctx).getString("msgwa_txt_sal", ""); }
+    static String mensajeWaTextoEntrante(Context ctx) { return prefs(ctx).getString("msgwa_txt_ent", ""); }
+
+    static boolean guardarMensajesWa(Context ctx, boolean sal, boolean ent, String txtSal, String txtEnt) {
+        return prefs(ctx).edit().putBoolean("msgwa_sal", sal).putBoolean("msgwa_ent", ent)
+                .putString("msgwa_txt_sal", txtSal == null ? "" : txtSal.trim()).putString("msgwa_txt_ent", txtEnt == null ? "" : txtEnt.trim()).commit();
+    }
+
+    /** ¿Se puede escribir a este número ahora? A lo más 20 mensajes al día y uno por número cada 12 h. */
+    static boolean mensajeWaPermitido(Context ctx, String digitos, long ahoraMs) {
+        SharedPreferences p = prefs(ctx);
+        int hoyN = hoy().equals(p.getString("msgwa_dia", "")) ? p.getInt("msgwa_n", 0) : 0;
+        if (hoyN >= MensajeWa.MAX_DIA) return false;
+        long ultimo;
+        try { ultimo = Long.parseLong(p.getString("msgwa_ult_" + digitos, "0")); } catch (NumberFormatException e) { ultimo = 0; }
+        return ahoraMs - ultimo >= MensajeWa.ENTRE_MENSAJES_MS;
+    }
+
+    static void anotarMensajeWa(Context ctx, String digitos, long ahoraMs) {
+        SharedPreferences p = prefs(ctx);
+        int hoyN = hoy().equals(p.getString("msgwa_dia", "")) ? p.getInt("msgwa_n", 0) : 0;
+        p.edit().putString("msgwa_dia", hoy()).putInt("msgwa_n", hoyN + 1).putString("msgwa_ult_" + digitos, String.valueOf(ahoraMs)).commit();
+    }
+
     private static String hoy() {
         return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
     }

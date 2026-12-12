@@ -33,6 +33,8 @@ public final class UiWhatsapp {
     public static final Pattern OPCION_VOZ = Pattern.compile("(?i)^(llamada|llamada de voz|llamada de audio|llamada de whatsapp|voice call|audio call|whatsapp call|call)$");
     /** Cronómetro de la llamada en curso: solo aparece cuando contestaron. */
     public static final Pattern CRONOMETRO = Pattern.compile("^\\d{1,2}:\\d{2}(:\\d{2})?$");
+    /** Botón de enviar del chat (con el texto ya escrito por el enlace wa.me). */
+    public static final Pattern ENVIAR = Pattern.compile("(?i)^(enviar|send)$");
     public static final Pattern COLGAR = Pattern.compile("(?i)^(finalizar llamada|terminar llamada|colgar|cancelar|cancelar llamada|end call|hang up|cancel)$");
 
     private static final Pattern NODO = Pattern.compile("<node\\s([^>]*?)/?>");

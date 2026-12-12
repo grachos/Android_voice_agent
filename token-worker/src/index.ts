@@ -29,7 +29,7 @@ import SETUP from "./setup.json";
 // @ts-ignore: módulo JS sin tipos
 import { conTarea, limpiarTarea } from "./tarea.mjs";
 // @ts-ignore: módulo JS sin tipos
-import { manejar as manejarPrompts, textoActivo } from "./prompts.mjs";
+import { manejar as manejarPrompts, textoParaLlamada } from "./prompts.mjs";
 
 export interface Env {
   TOPES: KVNamespace;
@@ -168,11 +168,13 @@ export default {
     // Sin tarea propia en la llamada, rige el prompt que el dueño marcó como activo (si hay; si KV falla, sigue sin él).
     let origenTarea = tareaLimpia.texto ? "llamada" : "ninguna";
     if (!tareaLimpia.texto) {
-      const activa: string = await textoActivo(env.TOPES);
-      if (activa) {
-        tareaLimpia.texto = activa;
-        origenTarea = "activa";
-        registra("tarea_activa", { caracteres: activa.length });
+      // «direccion: entrante» (la manda la app cuando Aria contesta) usa el favorito de entrantes; sin él, el de salientes.
+      const direccion = cuerpoApp.direccion === "entrante" ? "entrante" : "saliente";
+      const activa = await textoParaLlamada(env.TOPES, direccion);
+      if (activa.texto) {
+        tareaLimpia.texto = activa.texto;
+        origenTarea = activa.origen;
+        registra("tarea_activa", { caracteres: activa.texto.length, origen: activa.origen });
       }
     }
     const base0 = (SETUP as unknown as Setups)[modo]?.[idioma]?.[String(maxMin)];

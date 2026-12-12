@@ -25,6 +25,8 @@ public class NotificacionesWa extends NotificationListenerService {
     private static volatile String claveLlamada = "";
     private static volatile long tClaveMs;
     private static volatile boolean conectado;
+    private static volatile PendingIntent colgarLlamada; // botón «Colgar» de la notificación de la llamada en curso (si WhatsApp lo trae)
+    private static volatile String claveEnCurso = "";
 
     static boolean conectado() { return conectado; }
 
@@ -43,18 +45,19 @@ public class NotificacionesWa extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
-            if (sbn == null || !Ajustes.entrantesWhatsapp(this) || !Ajustes.entrantesActivo(this)) return;
+            if (sbn == null) return;
             String paquete = sbn.getPackageName();
             if (!Ajustes.whatsappPaquete(this).equals(paquete)) return; // solo el WhatsApp elegido (normal o Business)
             Notification n = sbn.getNotification();
             if (n == null) return;
-            PendingIntent contestar = null;
+            PendingIntent contestar = null, colgar = null;
             StringBuilder botones = new StringBuilder();
             if (n.actions != null) {
                 for (Notification.Action a : n.actions) {
                     if (a == null || a.title == null) continue;
                     botones.append('«').append(a.title).append("» ");
                     if (contestar == null && Entrantes.esAccionContestar(a.title)) contestar = a.actionIntent;
+                    if (colgar == null && Entrantes.esAccionColgar(a.title)) colgar = a.actionIntent;
                 }
             }
             boolean categoriaLlamada = Notification.CATEGORY_CALL.equals(n.category);
@@ -64,7 +67,11 @@ public class NotificacionesWa extends NotificationListenerService {
             // Diagnóstico: solo de notificaciones de llamada. Sin el texto del cuerpo.
             Bitacora.log("WhatsApp (notificación de llamada): categoría=" + n.category + ", de «" + titulo + "», botones: "
                     + (botones.length() == 0 ? "(ninguno)" : botones) + (n.fullScreenIntent != null ? ", pantalla completa" : ""));
-            if (contestar == null) return; // p. ej. la notificación de llamada en curso (solo «Colgar»)
+            if (contestar == null) { // la notificación de la llamada en curso (solo «Colgar»): se guarda para poder colgar sin cerrar WhatsApp
+                if (colgar != null) { colgarLlamada = colgar; claveEnCurso = sbn.getKey(); }
+                return;
+            }
+            if (!Ajustes.entrantesWhatsapp(this) || !Ajustes.entrantesActivo(this)) return; // contestar solo si la persona lo activó
             long ahora = System.currentTimeMillis();
             boolean repetida = sbn.getKey().equals(claveLlamada) && ahora - tClaveMs < 90_000;
             responder = contestar; // WhatsApp suele reemitir la misma notificación mientras suena: se queda con el botón más nuevo
@@ -81,6 +88,7 @@ public class NotificacionesWa extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         try {
+            if (sbn != null && sbn.getKey().equals(claveEnCurso)) { claveEnCurso = ""; colgarLlamada = null; }
             if (sbn != null && sbn.getKey().equals(claveLlamada)) {
                 claveLlamada = "";
                 responder = null;
@@ -103,6 +111,23 @@ public class NotificacionesWa extends NotificationListenerService {
             return false;
         } catch (RuntimeException ex) {
             Bitacora.log("WhatsApp: no pude tocar «Contestar» (" + ex.getClass().getSimpleName() + ").");
+            return false;
+        }
+    }
+
+    /** Toca «Colgar» en la notificación de la llamada en curso. @return false si no hay botón o no se pudo enviar. */
+    static boolean colgar(Context ctx) {
+        PendingIntent p = colgarLlamada;
+        if (p == null) return false;
+        try {
+            Bundle opciones = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
+            p.send(ctx, 0, null, null, null, null, opciones);
+            return true;
+        } catch (PendingIntent.CanceledException ex) {
+            return false;
+        } catch (RuntimeException ex) {
+            Bitacora.log("WhatsApp: no pude tocar «Colgar» (" + ex.getClass().getSimpleName() + ").");
             return false;
         }
     }

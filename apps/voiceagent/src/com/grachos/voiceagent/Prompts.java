@@ -36,13 +36,19 @@ final class Prompts {
     static final class Lista {
         final boolean ok;
         final String error;
-        final String activo;
+        final String activo;   // favorito ★ de las llamadas que Aria hace
+        final String entrante; // favorito ★ de las llamadas que Aria contesta
         final List<Item> items;
 
         Lista(boolean ok, String error, String activo, List<Item> items) {
+            this(ok, error, activo, "", items);
+        }
+
+        Lista(boolean ok, String error, String activo, String entrante, List<Item> items) {
             this.ok = ok;
             this.error = error;
             this.activo = activo;
+            this.entrante = entrante;
             this.items = items;
         }
     }
@@ -82,7 +88,7 @@ final class Prompts {
         } catch (Exception e) {
             return new Lista(false, "respuesta_rara", "", new ArrayList<>());
         }
-        return new Lista(true, "", r.json.optString("activo", ""), items);
+        return new Lista(true, "", r.json.optString("activo", ""), r.json.optString("entrante", ""), items);
     }
 
     /** @return «» si salió bien; si no, el código de error. */
@@ -101,8 +107,15 @@ final class Prompts {
 
     /** `id` vacío = ningún prompt activo. */
     static String activar(String urlWorker, String secreto, String id) {
+        return activar(urlWorker, secreto, id, false);
+    }
+
+    /** `entrante` = el favorito de las llamadas que Aria contesta; si no, el de las que hace. */
+    static String activar(String urlWorker, String secreto, String id, boolean entrante) {
         try {
-            return llamar("PUT", "/prompts-activo", urlWorker, secreto, new JSONObject().put("id", id).toString()).error;
+            JSONObject j = new JSONObject().put("id", id);
+            if (entrante) j.put("tipo", "entrante");
+            return llamar("PUT", "/prompts-activo", urlWorker, secreto, j.toString()).error;
         } catch (Exception e) {
             return "error";
         }
