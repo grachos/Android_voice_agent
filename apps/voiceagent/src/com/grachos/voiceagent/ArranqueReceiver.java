@@ -11,6 +11,9 @@ import android.content.Intent;
 public class ArranqueReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) Depuracion.encender(ctx);
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            Depuracion.encender(ctx);
+            PantallaActiva.aplicar(ctx); // los wake locks no sobreviven al reinicio: si aún queda tiempo, se vuelve a tomar
+        }
     }
 }

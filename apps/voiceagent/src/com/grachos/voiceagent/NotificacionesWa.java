@@ -115,6 +115,7 @@ public class NotificacionesWa extends NotificationListenerService {
     public void onListenerConnected() {
         conectado = true;
         Bitacora.log("Acceso a notificaciones conectado (llamadas entrantes de WhatsApp).");
+        PantallaActiva.aplicar(this); // si la pantalla activa seguía encendida y el proceso se reinició, la retoma
     }
 
     @Override

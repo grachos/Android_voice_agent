@@ -121,6 +121,23 @@ public class MainActivity extends Activity {
 
         // --- Llamada: lo esencial arriba; lo de laboratorio, en un panel plegado más abajo ---
         final SharedPreferences prefsUi = getSharedPreferences(Tokens.PREFS, MODE_PRIVATE);
+        // --- Pantalla activa: botón para que el celular no apague ni bloquee la pantalla por inactividad, con un tope de horas ---
+        LinearLayout tpa = tarjeta(pLlamar, "Pantalla encendida");
+        estadoPantalla = texto(tpa, "", 13, TEXTO);
+        horasPantalla = campo(tpa, "Horas que se mantiene encendida (1 a " + PantallaActiva.HORAS_MAX + ")", String.valueOf(PantallaActiva.horas(this)), InputType.TYPE_CLASS_NUMBER);
+        btnPantalla = boton(tpa, "", ACENTO, v -> {
+            if (PantallaActiva.activa(this)) {
+                PantallaActiva.apagar(this);
+            } else {
+                int h = PantallaActiva.HORAS_DEFECTO;
+                try { h = Integer.parseInt(horasPantalla.getText().toString().trim()); } catch (NumberFormatException ignorado) { /* queda el defecto */ }
+                PantallaActiva.encender(this, h);
+            }
+            pintarPantalla();
+        });
+        texto(tpa, "Evita que la pantalla se apague y se bloquee sola, para que Aria pueda abrir WhatsApp y escribir sin que desbloquees. No quita tu PIN: si bloqueas con el botón de encendido o reinicias el celular, vuelve a pedirlo. Gasta más batería y deja el celular abierto: úsalo con cargador y en un lugar seguro.", 12, SUAVE);
+        pintarPantalla();
+
         LinearLayout t1 = tarjeta(pLlamar, "Llamar con Aria");
         numero = campo(t1, "Número (tuyo o de alguien que aceptó)", "", InputType.TYPE_CLASS_PHONE);
         maxmin = campo(t1, "Techo de la llamada (minutos)", "3", InputType.TYPE_CLASS_NUMBER);
@@ -512,9 +529,28 @@ public class MainActivity extends Activity {
         setContentView(todo);
     }
 
+    private TextView estadoPantalla;
+    private EditText horasPantalla;
+    private Button btnPantalla;
+
+    private void pintarPantalla() {
+        if (estadoPantalla == null) return;
+        long resta = PantallaActiva.restanteMs(this);
+        if (resta > 0) {
+            long min = resta / 60000;
+            estadoPantalla.setText("Encendida: quedan " + (min / 60) + " h " + (min % 60) + " min.");
+            btnPantalla.setText("Dejar que se apague sola");
+        } else {
+            estadoPantalla.setText("Apagada: el celular apaga y bloquea la pantalla como siempre.");
+            btnPantalla.setText("Mantener la pantalla encendida");
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        PantallaActiva.aplicar(this); // si el proceso se reinició con el botón encendido, vuelve a tomar el wake lock
+        pintarPantalla();
         Bitacora.escuchar(this::pintarBitacora);
         ui.removeCallbacks(pintarProgresoTic);
         ui.post(pintarProgresoTic);
