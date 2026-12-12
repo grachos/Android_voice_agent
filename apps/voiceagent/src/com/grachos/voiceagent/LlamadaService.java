@@ -1018,6 +1018,12 @@ public class LlamadaService extends Service {
                 String visto = estado == null ? "(sin llamada)" : estado;
                 if (!visto.equals(anterior)) { Bitacora.log("WhatsApp: estado de la llamada en Telecom → " + visto); anterior = visto; }
                 if ("ACTIVE".equals(estado)) break;
+                // Business a veces deja a Telecom en RINGING aunque ya contestó (se vio 18 s así): su notificación pasa a «Colgar».
+                if (estado != null && NotificacionesWa.enCursoPuesta()) {
+                    Bitacora.log("WhatsApp: su notificación pasó a «Colgar» (llamada en curso) aunque Telecom aún dice " + estado + "; la doy por conectada.");
+                    estado = "ACTIVE";
+                    break;
+                }
                 if (estado != null) sinLlamada = SystemClock.elapsedRealtime();
                 else if (SystemClock.elapsedRealtime() - sinLlamada > 8000) break; // la llamada desapareció
                 if (!retoque && "RINGING".equals(estado) && SystemClock.elapsedRealtime() - t0 > 10_000) {

@@ -35,6 +35,9 @@ public class NotificacionesWa extends NotificationListenerService {
     /** Antes de contestar o marcar: olvida lo de la llamada anterior. */
     static void reiniciarEnCurso() { tPuestaEnCurso = 0; tQuitadaEnCurso = 0; }
 
+    /** ¿WhatsApp ya puso la notificación de llamada EN CURSO (solo «Colgar») y no se ha quitado? Es que la llamada se contestó. */
+    static boolean enCursoPuesta() { return tPuestaEnCurso > 0 && tPuestaEnCurso > tQuitadaEnCurso; }
+
     /** ¿Se quitó la notificación de la llamada en curso (y no volvió a ponerse en 2,5 s)? Señal de que colgaron. */
     static boolean enCursoQuitada() {
         long q = tQuitadaEnCurso;
