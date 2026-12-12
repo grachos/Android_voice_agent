@@ -1071,9 +1071,10 @@ public class LlamadaService extends Service {
                     : MensajeWa.armar(Ajustes.mensajeWaTextoSaliente(this), nombre, MensajeWa.DEFECTO_SALIENTE);
             Bitacora.log("Mensaje de WhatsApp a " + d.substring(0, Math.min(4, d.length())) + "…: «" + (msg.length() > 70 ? msg.substring(0, 70) + "…" : msg) + "»");
             shellLocal("am start -a android.intent.action.VIEW -d '" + MensajeWa.url(d, msg) + "' -p " + paqueteWa());
-            UiWhatsapp.Nodo enviar = esperarWaLibre(UiWhatsapp.ENVIAR, 12000);
+            UiWhatsapp.Nodo enviar = esperarEnviarWa(12000);
             if (enviar == null) {
-                try { Bitacora.log("Mensaje de WhatsApp: no encontré el botón «Enviar»; en pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
+                try { Bitacora.log("Mensaje de WhatsApp: no encontré el botón «Enviar»; en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
+                        + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
                 return false;
             }
             tocarWa(enviar);
@@ -1094,6 +1095,24 @@ public class LlamadaService extends Service {
         long fin = SystemClock.elapsedRealtime() + topeMs;
         do {
             UiWhatsapp.Nodo n = UiWhatsapp.buscar(pantallaWa(), p, 0, Integer.MAX_VALUE);
+            if (n != null) return n;
+            Thread.sleep(700);
+        } while (SystemClock.elapsedRealtime() < fin);
+        return null;
+    }
+
+    private volatile String ultimoXmlWa = "";
+
+    /**
+     * El botón de enviar del chat: por su etiqueta («Enviar»/«Send») o, si es solo una flecha sin etiqueta, por su identificador
+     * interno `send`. Deja el último volcado en ultimoXmlWa para el diagnóstico.
+     */
+    private UiWhatsapp.Nodo esperarEnviarWa(long topeMs) throws Exception {
+        long fin = SystemClock.elapsedRealtime() + topeMs;
+        do {
+            ultimoXmlWa = shellLocal("uiautomator dump /sdcard/wa_ui.xml >/dev/null 2>&1; cat /sdcard/wa_ui.xml");
+            UiWhatsapp.Nodo n = UiWhatsapp.buscar(UiWhatsapp.parsear(ultimoXmlWa), UiWhatsapp.ENVIAR, 0, Integer.MAX_VALUE);
+            if (n == null) n = UiWhatsapp.buscarPorId(ultimoXmlWa, "send");
             if (n != null) return n;
             Thread.sleep(700);
         } while (SystemClock.elapsedRealtime() < fin);
@@ -1144,9 +1163,10 @@ public class LlamadaService extends Service {
             return false;
         }
         tocarWa(fila);
-        UiWhatsapp.Nodo enviar = esperarWaLibre(UiWhatsapp.ENVIAR, 10000);
+        UiWhatsapp.Nodo enviar = esperarEnviarWa(10000);
         if (enviar == null) {
-            try { Bitacora.log("Mensaje de WhatsApp: toqué el chat de «" + nombre + "» pero no salió «Enviar»; en pantalla había: " + UiWhatsapp.resumen(pantallaWa())); } catch (Exception ignorado) { /* solo diagnóstico */ }
+            try { Bitacora.log("Mensaje de WhatsApp: toqué el chat de «" + nombre + "» pero no salió «Enviar»; en pantalla había: " + UiWhatsapp.resumen(UiWhatsapp.parsear(ultimoXmlWa))
+                    + " · tocables abajo: " + UiWhatsapp.tocablesAbajo(ultimoXmlWa)); } catch (Exception ignorado) { /* solo diagnóstico */ }
             salirDelSelectorWa();
             return false;
         }

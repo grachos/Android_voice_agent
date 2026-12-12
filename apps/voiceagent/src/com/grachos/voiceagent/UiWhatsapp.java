@@ -102,6 +102,61 @@ public final class UiWhatsapp {
         return mejor;
     }
 
+    private static Map<String, String> atributos(String attrs) {
+        Map<String, String> r = new LinkedHashMap<>();
+        Matcher a = ATRIBUTO.matcher(attrs);
+        while (a.find()) r.put(a.group(1), deshacer(a.group(2)));
+        return r;
+    }
+
+    private static Nodo nodoDeCaja(String bounds) {
+        Matcher c = CAJA.matcher(bounds == null ? "" : bounds);
+        return c.matches() ? new Nodo("", "", Integer.parseInt(c.group(1)), Integer.parseInt(c.group(2)), Integer.parseInt(c.group(3)), Integer.parseInt(c.group(4))) : null;
+    }
+
+    /**
+     * Nodo cuyo identificador interno termina en «:id/<idCorto>», aunque no tenga texto ni descripción (el botón de enviar de WhatsApp
+     * es una flecha sin etiqueta). null si no hay.
+     */
+    public static Nodo buscarPorId(String xml, String idCorto) {
+        if (xml == null) return null;
+        Matcher m = NODO.matcher(xml);
+        while (m.find()) {
+            Map<String, String> a = atributos(m.group(1));
+            String id = a.get("resource-id");
+            if (id != null && id.endsWith(":id/" + idCorto)) {
+                Nodo n = nodoDeCaja(a.get("bounds"));
+                if (n != null) return n;
+            }
+        }
+        return null;
+    }
+
+    /** Diagnóstico: los elementos tocables del cuarto inferior de la pantalla (id corto, descripción, clase), sin textos de chats. */
+    public static String tocablesAbajo(String xml) {
+        if (xml == null) return "(sin volcado)";
+        List<String[]> filas = new ArrayList<>();
+        int alto = 0;
+        Matcher m = NODO.matcher(xml);
+        while (m.find()) {
+            Map<String, String> a = atributos(m.group(1));
+            Nodo n = nodoDeCaja(a.get("bounds"));
+            if (n == null) continue;
+            alto = Math.max(alto, n.aba);
+            if ("true".equals(a.get("clickable"))) {
+                String id = a.getOrDefault("resource-id", "");
+                filas.add(new String[]{String.valueOf(n.arr), id.contains("/") ? id.substring(id.indexOf('/') + 1) : id, a.getOrDefault("content-desc", ""), a.getOrDefault("class", "")});
+            }
+        }
+        StringBuilder b = new StringBuilder();
+        for (String[] f : filas) {
+            if (Integer.parseInt(f[0]) < alto * 0.75) continue;
+            if (b.length() > 500) break;
+            b.append('«').append(f[1]).append('|').append(f[2].length() > 25 ? f[2].substring(0, 25) : f[2]).append('|').append(f[3].substring(f[3].lastIndexOf('.') + 1)).append("» ");
+        }
+        return b.length() == 0 ? "(nada tocable abajo)" : b.toString().trim();
+    }
+
     /** Primer nodo cuya descripción o texto coincide por completo con el patrón y que está dentro de [yMin, yMax] (alto de pantalla). */
     public static Nodo buscar(List<Nodo> nodos, Pattern p, int yMin, int yMax) {
         for (Nodo n : nodos) {

@@ -858,6 +858,13 @@ public class PruebaMac {
             comprueba(fila != null && fila.arr == 400, "selector: toma la fila con el nombre exacto, la de más arriba");
             comprueba(UiWhatsapp.buscarNombre(UiWhatsapp.parsear(xml), "Graziany") == null, "selector: un nombre parcial NO se toca");
             comprueba(UiWhatsapp.BUSCAR.matcher("Buscar").matches() && UiWhatsapp.BUSCAR.matcher("Search…").matches(), "selector: lupa «Buscar»");
+            String chatEnviar = "<node index=\"0\" text=\"\" resource-id=\"com.whatsapp.w4b:id/send\" class=\"android.widget.ImageButton\" content-desc=\"\" clickable=\"true\" bounds=\"[600,1400][700,1500]\"/>"
+                    + "<node text=\"Hola\" resource-id=\"com.whatsapp.w4b:id/entry\" class=\"android.widget.EditText\" clickable=\"true\" bounds=\"[20,1400][580,1500]\"/>"
+                    + "<node text=\"Llamada perdida\" clickable=\"true\" bounds=\"[0,300][500,400]\"/>";
+            UiWhatsapp.Nodo flecha = UiWhatsapp.buscarPorId(chatEnviar, "send");
+            comprueba(flecha != null && flecha.cx() == 650 && flecha.cy() == 1450, "enviar: la flecha sin etiqueta se halla por su id «send»");
+            comprueba(UiWhatsapp.buscarPorId(chatEnviar, "sendx") == null && UiWhatsapp.buscar(UiWhatsapp.parsear(chatEnviar), UiWhatsapp.ENVIAR) == null, "enviar: sin etiqueta, la búsqueda por texto no lo ve (por eso el respaldo)");
+            comprueba(UiWhatsapp.tocablesAbajo(chatEnviar).contains("send") && !UiWhatsapp.tocablesAbajo(chatEnviar).contains("Llamada perdida"), "enviar: el diagnóstico lista lo tocable abajo, sin textos de chats");
             comprueba(MensajeWa.numeroDeTitulo("12345").isEmpty(), "título con pocos dígitos → sin número");
         }
         String tel = "    [Call id=d1557fbb, state=ACTIVE, tpac=ComponentInfo{com.whatsapp/com.whatsapp}, ***, UserHandle{0}, cmgr=null,\nhandle=tel:***, vidst=A]\n"
