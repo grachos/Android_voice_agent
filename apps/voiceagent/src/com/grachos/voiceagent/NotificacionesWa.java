@@ -30,6 +30,7 @@ public class NotificacionesWa extends NotificationListenerService {
     private static volatile boolean conectado;
     private static volatile PendingIntent colgarLlamada; // botón «Colgar» de la notificación de la llamada en curso (si WhatsApp lo trae)
     private static volatile String claveEnCurso = "";
+    private static volatile long tUltimaLlamadaMs; // última vez que se vio o se quitó un aviso de llamada (para el diagnóstico de avisos posteriores)
     private static volatile long tPuestaEnCurso, tQuitadaEnCurso; // cuándo se puso / quitó la notificación de la llamada en curso
 
     /** Antes de contestar o marcar: olvida lo de la llamada anterior. */
@@ -81,7 +82,23 @@ public class NotificacionesWa extends NotificationListenerService {
             boolean categoriaLlamada = Notification.CATEGORY_CALL.equals(n.category);
             // Solo las notificaciones de CATEGORÍA llamada: un mensaje también trae un botón «Responder» (contestar el mensaje) y
             // antes se confundía con una llamada (se vio con «Marcar como leído» / «Silenciar» a su lado).
-            if (!categoriaLlamada) return;
+            if (!categoriaLlamada) {
+                // Diagnóstico: avisos que WhatsApp publica justo después de una llamada (¿«llamada perdida» con respuesta rápida?).
+                // Solo categoría y NOMBRES de botones; nunca el texto del aviso ni quién es.
+                if (System.currentTimeMillis() - tUltimaLlamadaMs < 5 * 60_000L) {
+                    StringBuilder det = new StringBuilder();
+                    if (n.actions != null) for (Notification.Action a : n.actions) {
+                        if (a == null || a.title == null) continue;
+                        det.append('«').append(a.title).append('»');
+                        if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) det.append("(respuesta rápida)");
+                        det.append(' ');
+                    }
+                    Bitacora.log("WhatsApp (diagnóstico, aviso tras una llamada): categoría=" + n.category + ", botones: "
+                            + (det.length() == 0 ? "(ninguno)" : det.toString().trim()) + (sbn.isOngoing() ? ", en curso" : "") + ".");
+                }
+                return;
+            }
+            tUltimaLlamadaMs = System.currentTimeMillis();
             Bundle e = n.extras;
             String titulo = e == null ? "" : Entrantes.llamanteDeTitulo(e.getCharSequence(Notification.EXTRA_TITLE));
             // Diagnóstico: solo de notificaciones de llamada. Sin el texto del cuerpo.
@@ -117,6 +134,7 @@ public class NotificacionesWa extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         try {
+            if (sbn != null && (sbn.getKey().equals(claveLlamada) || sbn.getKey().equals(claveEnCurso))) tUltimaLlamadaMs = System.currentTimeMillis();
             if (sbn != null && sbn.getKey().equals(claveEnCurso)) {
                 claveEnCurso = ""; colgarLlamada = null; tQuitadaEnCurso = System.currentTimeMillis();
                 Bitacora.log("WhatsApp: se quitó la notificación de la llamada en curso.");
